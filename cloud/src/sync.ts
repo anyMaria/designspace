@@ -62,7 +62,7 @@ export async function pull(env: Env, device: Device, url: URL, now: number): Pro
        WHERE purpose = 'pickup' AND state = 'ready' ORDER BY created_at LIMIT 50`,
     ),
     env.DB.prepare('SELECT hash FROM requests WHERE failed = 0 ORDER BY created_at LIMIT 20'),
-    env.DB.prepare('SELECT id, created_at FROM inbox ORDER BY created_at LIMIT 20'),
+    env.DB.prepare('SELECT id, type, created_at FROM inbox ORDER BY created_at LIMIT 20'),
   ]);
   return json({
     ...common,
@@ -73,7 +73,7 @@ export async function pull(env: Env, device: Device, url: URL, now: number): Pro
     waiting: pickups.results.length,
     pickups: device.kind === 'pc' ? pickups.results : [],
     requests: device.kind === 'pc' ? requests.results.map((r) => r.hash) : [],
-    inbox: inbox.results.map((r) => ({ id: r.id, createdAt: r.created_at })),
+    inbox: inbox.results.map((r) => ({ id: r.id, type: r.type, createdAt: r.created_at })),
     now,
   });
 }

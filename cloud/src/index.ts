@@ -131,6 +131,7 @@ async function route(request: Request, env: Env, url: URL, now: number): Promise
         thumb[1],
         thumb[2],
         int(url.searchParams.get('v') ?? '0', 'bad_key'),
+        url.searchParams.has('exact'),
       );
   }
 

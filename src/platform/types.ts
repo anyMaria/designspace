@@ -77,8 +77,59 @@ export interface FileFilter {
   extensions: string[];
 }
 
+/** A file that can be read a piece at a time (originals can be gigabytes). */
+export interface FileSource {
+  size: number;
+  type: string;
+  slice(start: number, end: number): Promise<Uint8Array<ArrayBuffer>>;
+}
+
+export interface SyncRequest {
+  method: string;
+  /** Always a path on the owner's own Worker, never a full address. */
+  path: string;
+  headers?: Record<string, string>;
+  body?: Uint8Array<ArrayBuffer>;
+}
+export interface SyncResponse {
+  status: number;
+  /** Lower-case names. */
+  headers: Record<string, string>;
+  body: Uint8Array<ArrayBuffer>;
+}
+
+/** How a device reaches the owner's Cloudflare Worker (docs/SYNC_PLAN.md). The PC goes through
+ * Rust, which keeps the address and the key; the web app talks to the server it came from. */
+export interface SyncBackend {
+  role: 'pc' | 'web';
+  /** The Worker's address and this device's number when it is connected, else null. The web app
+   * doesn't know its number after a restart (`sync_state` does): it says 0. */
+  status(): Promise<{ address: string; num: number } | null>;
+  request(request: SyncRequest): Promise<SyncResponse>;
+  disconnect(): Promise<void>;
+
+  /** An original that is on this device, else null. */
+  source(relPath: string): Promise<FileSource | null>;
+  /** A preview that is on this device, else null. */
+  readCache(key: string): Promise<Uint8Array<ArrayBuffer> | null>;
+
+  /** PC only: claims the Worker with the setup key and remembers it for this library. */
+  connect?(address: string, setupKey: string): Promise<{ address: string; num: number }>;
+  /** PC only: downloads an original straight into the library folder, after checking that its
+   * SHA-256 is `hash`. */
+  pickUp?(hash: string, name: string): Promise<ImportResult>;
+
+  /** Web only: a lighter copy this device made, so it isn't downloaded again. */
+  putLight?(hash: string, bytes: Uint8Array<ArrayBuffer>, type: string): Promise<void>;
+  /** Web only: the original has reached the PC, so this device lets go of it. */
+  dropOriginal?(hash: string): Promise<void>;
+}
+
 export interface Platform {
-  kind: 'tauri' | 'browser';
+  kind: 'tauri' | 'browser' | 'web';
+
+  /** Missing where sync isn't available (the browser dev build). */
+  sync?: SyncBackend;
 
   db: {
     select<T extends DbRow = DbRow>(sql: string, params?: unknown[]): Promise<T[]>;

@@ -4,6 +4,7 @@
 // this sandbox's Chromium 141 *and* in Node 22), which throws the moment pdf.js touches optional
 // content config. The `legacy` build ships its own polyfill for exactly that gap — see
 // docs/DECISIONS.md.
+import { encodeCanvas } from './encodeImage';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { fitLongSide } from './geometry';
 import { extractPalette, weightedColorFamilies, type PaletteEntry } from './color';
@@ -85,20 +86,8 @@ async function renderPageToCanvas(
   return canvas;
 }
 
-function canvasToWebp(canvas: HTMLCanvasElement): Promise<ArrayBuffer> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error('canvas.toBlob returned null'));
-          return;
-        }
-        void blob.arrayBuffer().then(resolve, reject);
-      },
-      'image/webp',
-      WEBP_QUALITY,
-    );
-  });
+async function canvasToWebp(canvas: HTMLCanvasElement): Promise<ArrayBuffer> {
+  return (await encodeCanvas(canvas, WEBP_QUALITY)).arrayBuffer();
 }
 
 /** Square, aspect-squashed downsample of an already-rendered page canvas for uniform color

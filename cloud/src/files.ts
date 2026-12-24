@@ -298,9 +298,11 @@ export async function serveThumb(
   itemId: string,
   size: string,
   version: number,
+  onlyExact: boolean,
 ): Promise<Response> {
   const exact = await serveFile(request, env, checkKey(`t/${itemId}/${version}-${size}`), true);
   if (exact) return exact;
+  if (onlyExact) throw new ApiError(404, 'not_online');
   const { results } = await env.DB.prepare(
     "SELECT key FROM files WHERE key >= ?1 AND key < ?2 AND state = 'ready' ORDER BY created_at DESC",
   )

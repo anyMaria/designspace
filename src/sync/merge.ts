@@ -4,7 +4,7 @@ import { noteGeometry } from '@/design/tokens';
 import { en } from '@/i18n/en';
 import { readRows, type Op, type Value } from './ops';
 import { remoteFilePath } from './paths';
-import { ROW, SETTINGS_TABLE, splitKey, TABLE_BY_NAME, joinKey, type SyncTable } from './schema';
+import { ROW, SETTINGS_TABLE, splitKey, TABLE_BY_NAME, type SyncTable } from './schema';
 
 /** Merging other devices' changes into this device's database.
  *

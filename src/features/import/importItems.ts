@@ -118,6 +118,9 @@ export interface BatchLayoutOptions {
   aspects?: number[];
   rowHeight?: number;
   anchor?: 'centre' | 'topLeft';
+  /** Arrived by itself (from a phone): onto the Library map whatever is open, without touching the
+   * selection or the undo steps. */
+  background?: boolean;
 }
 
 export interface BatchPlacementPlan {
@@ -142,10 +145,13 @@ export async function planBatchPlacements(
 ): Promise<BatchPlacementPlan> {
   const libraryBoardId = await findLibraryBoardId(platform);
   const currentBoardId = useBoardStore.getState().currentBoardId;
-  const primaryBoardId =
-    currentBoardId && currentBoardId !== libraryBoardId ? currentBoardId : libraryBoardId;
+  const onBoard = !!currentBoardId && currentBoardId !== libraryBoardId;
+  const primaryBoardId = onBoard && !opts?.background ? currentBoardId : libraryBoardId;
 
-  const currentSnapshot = currentPlacementSnapshot();
+  const currentSnapshot =
+    onBoard && opts?.background
+      ? await fetchPlacementSnapshot(platform, libraryBoardId)
+      : currentPlacementSnapshot();
   const primaryRects = placeBatch(dropPoint, count, currentSnapshot, opts);
   const primaryZStart = nextZ(currentSnapshot);
 
@@ -412,7 +418,9 @@ export async function createRow(
     addedAt: now,
   };
   useLibraryStore.getState().upsertItem(item);
-  useLibraryStore.getState().upsertPlacement(placement);
+  // Something that arrived from a phone may belong to a space that isn't open.
+  if (primary.boardId === (useBoardStore.getState().currentBoardId ?? primary.boardId))
+    useLibraryStore.getState().upsertPlacement(placement);
   if (row.kind === 'video') {
     getVideoIngestQueue(platform).enqueue([{ itemId: id, relPath: row.relPath, mime: row.mime }]);
   } else if (row.kind === 'pdf') {
@@ -596,7 +604,7 @@ export async function importFiles(
       const hash = await sha256Hex(bytes);
       const dup = await findByHash(platform, hash);
       if (dup) {
-        announceDuplicate(platform, dup.id, dup.deletedAt, flyTo);
+        if (!layout?.background) announceDuplicate(platform, dup.id, dup.deletedAt, flyTo);
       } else if (seenFontHashes.has(hash)) {
         // The same font twice in one batch: the first is enough.
       } else {
@@ -648,7 +656,8 @@ export async function importFiles(
     }
   }
 
-  await finishBatch(platform, addedIds);
+  if (layout?.background) useImportStore.getState().finish();
+  else await finishBatch(platform, addedIds);
   await addFontsToFamilies(platform, additions);
 }
 

@@ -1,56 +1,18 @@
 // @vitest-environment node
 import { createHash, randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { getPlatformProxy } from 'wrangler';
 import worker from '../src/index';
 import type { Env } from '../src/env';
 import { PART_SIZE, STORAGE } from '../src/env';
+import { ORIGIN, SETUP_KEY, startLocalWorker, type LocalWorker } from './localWorker';
 
-/** The real Worker code against Cloudflare's local D1 and R2 (no network, nothing deployed). */
-
-const ORIGIN = 'https://sync.test';
-const SETUP_KEY = 'a-setup-key-that-is-long-enough';
-let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
+let local: LocalWorker;
 let env: Env;
-
 beforeAll(async () => {
-  proxy = await getPlatformProxy<Env>({
-    configPath: 'cloud/tests/wrangler.test.jsonc',
-    persist: false,
-  });
-  env = {
-    DB: proxy.env.DB,
-    FILES: bufferStreams(proxy.env.FILES),
-    ASSETS: proxy.env.ASSETS,
-    SETUP_KEY,
-  };
+  local = await startLocalWorker();
+  env = local.env;
 });
-
-/** On Cloudflare a request's body has a known length, which R2 needs to stream it. A Node stream
- * has none, so the tests hand R2 the bytes (tests/e2e/sync.spec.ts runs the real thing). */
-function bufferStreams(files: R2Bucket): R2Bucket {
-  const bytes = async (body: unknown) =>
-    body instanceof ReadableStream ? new Response(body as BodyInit).arrayBuffer() : body;
-  return new Proxy(files, {
-    get(target, prop: keyof R2Bucket) {
-      if (prop === 'put')
-        return async (key: string, body: unknown, options: R2PutOptions) =>
-          target.put(key, (await bytes(body)) as ArrayBuffer, options);
-      if (prop === 'resumeMultipartUpload')
-        return (key: string, id: string) => {
-          const upload = target.resumeMultipartUpload(key, id);
-          return {
-            abort: () => upload.abort(),
-            complete: (parts: R2UploadedPart[]) => upload.complete(parts),
-            uploadPart: async (n: number, body: unknown) =>
-              upload.uploadPart(n, (await bytes(body)) as ArrayBuffer),
-          };
-        };
-      return (target[prop] as (...args: unknown[]) => unknown).bind(target);
-    },
-  });
-}
-afterAll(() => proxy.dispose());
+afterAll(() => local.dispose());
 
 type Body = BodyInit | Uint8Array;
 interface CallOptions {
@@ -133,17 +95,7 @@ const pull = async (who: Caller, epoch: string, cursor: number) =>
 let pc: Caller;
 let phone: Caller;
 beforeEach(async () => {
-  const list = await env.FILES.list();
-  if (list.objects.length > 0) await env.FILES.delete(list.objects.map((o) => o.key));
-  await anyone('POST', '/api/pair', { json: { code: 'x' } }); // makes the tables
-  await env.DB.batch(
-    ['files', 'changes', 'requests', 'inbox', 'devices', 'pair_codes'].map((t) =>
-      env.DB.prepare(`DELETE FROM ${t}`),
-    ),
-  );
-  await env.DB.prepare(
-    'UPDATE state SET epoch = NULL, snapshot_key = NULL, snapshot_seq = 0, pruned_to = 0, used = 0',
-  ).run();
+  await local.reset();
   pc = await connectPc();
   phone = await pairPhone(pc);
 });
