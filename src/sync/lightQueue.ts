@@ -32,10 +32,7 @@ function inWorker(file: FileSource, request: LightRequest): Promise<LightResult>
 
 /** Makes the lighter copy of a file. A video is tried again on the page itself: some browsers only
  * let the page convert. */
-export async function makeLightCopy(
-  file: FileSource,
-  request: LightRequest,
-): Promise<LightResult> {
+export async function makeLightCopy(file: FileSource, request: LightRequest): Promise<LightResult> {
   let result: LightResult;
   try {
     result = await inWorker(file, request);

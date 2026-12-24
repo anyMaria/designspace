@@ -9,6 +9,7 @@ interface MachineSettingsJson {
   minimapOpen?: boolean;
   startFullscreen?: boolean;
   showNamesOnHover?: boolean;
+  keepRunning?: boolean;
   dotGridDensity?: DotGridDensity;
   reduceMotion?: ReduceMotionSetting;
 }
@@ -19,6 +20,7 @@ function isRelevantChange(state: MachineSettingsJson, prev: MachineSettingsJson)
     state.minimapOpen !== prev.minimapOpen ||
     state.startFullscreen !== prev.startFullscreen ||
     state.showNamesOnHover !== prev.showNamesOnHover ||
+    state.keepRunning !== prev.keepRunning ||
     state.dotGridDensity !== prev.dotGridDensity ||
     state.reduceMotion !== prev.reduceMotion
   );
@@ -41,6 +43,7 @@ export async function loadMachineSettings(platform: Platform): Promise<void> {
     ...(parsed.minimapOpen !== undefined && { minimapOpen: parsed.minimapOpen }),
     ...(parsed.startFullscreen !== undefined && { startFullscreen: parsed.startFullscreen }),
     ...(parsed.showNamesOnHover !== undefined && { showNamesOnHover: parsed.showNamesOnHover }),
+    ...(parsed.keepRunning !== undefined && { keepRunning: parsed.keepRunning }),
     ...(parsed.dotGridDensity !== undefined && { dotGridDensity: parsed.dotGridDensity }),
     ...(parsed.reduceMotion !== undefined && { reduceMotion: parsed.reduceMotion }),
   });
@@ -50,13 +53,17 @@ export async function loadMachineSettings(platform: Platform): Promise<void> {
  * once, after `loadMachineSettings` has applied the initial saved state (so that initial load
  * doesn't immediately trigger a redundant write-back). */
 export function startMachineSettingsPersistence(platform: Platform): void {
+  if (useUiStore.getState().keepRunning) void platform.window.setKeepRunning?.(true);
   useUiStore.subscribe((state, prev) => {
+    if (state.keepRunning !== prev.keepRunning)
+      void platform.window.setKeepRunning?.(state.keepRunning);
     if (!isRelevantChange(state, prev)) return;
     const json = JSON.stringify({
       wheelMode: state.wheelMode,
       minimapOpen: state.minimapOpen,
       startFullscreen: state.startFullscreen,
       showNamesOnHover: state.showNamesOnHover,
+      keepRunning: state.keepRunning,
       dotGridDensity: state.dotGridDensity,
       reduceMotion: state.reduceMotion,
     } satisfies MachineSettingsJson);

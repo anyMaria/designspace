@@ -112,11 +112,12 @@ function posterTime(durationMs: number, override: number | undefined): number {
  * for any codec/container `<video>` can't decode, which callers should map to `status:
  * 'unsupported'` (§2.4's fallback tile) rather than retrying. */
 export async function extractVideoDerivatives(
-  bytes: ArrayBuffer,
+  file: Blob | ArrayBuffer,
   mime: string,
   posterMsOverride?: number,
 ): Promise<VideoDerivatives> {
-  const blob = new Blob([bytes], { type: mime });
+  // Wrapping a file that is on disk doesn't read it.
+  const blob = new Blob([file], { type: mime });
   try {
     return await fromVideoElement(blob, posterMsOverride);
   } catch (err) {

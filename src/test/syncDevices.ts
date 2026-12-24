@@ -15,7 +15,7 @@ export function platformDb(db: Database): Platform['db'] {
       while (stmt.step()) rows.push(stmt.getAsObject() as T);
       return Promise.resolve(rows);
     } catch (err) {
-      return Promise.reject(err as Error);
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
     } finally {
       stmt.free();
     }
@@ -33,7 +33,7 @@ export function platformDb(db: Database): Platform['db'] {
         db.run('COMMIT');
       } catch (err) {
         db.run('ROLLBACK');
-        return Promise.reject(err as Error);
+        return Promise.reject(err instanceof Error ? err : new Error(String(err)));
       }
       return Promise.resolve();
     },

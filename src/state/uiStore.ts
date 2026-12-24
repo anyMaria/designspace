@@ -17,6 +17,8 @@ interface UiState {
   startFullscreen: boolean;
   /** Machine setting: the name pill under a hovered card (Patch 1 · B3). */
   showNamesOnHover: boolean;
+  /** Machine setting: closing the window only hides it, so phones keep syncing. */
+  keepRunning: boolean;
   /** Live state, not persisted. */
   fullscreen: boolean;
   dotGridDensity: DotGridDensity;
@@ -30,6 +32,7 @@ interface UiState {
   toggleMinimap: () => void;
   setStartFullscreen: (v: boolean) => void;
   setShowNamesOnHover: (v: boolean) => void;
+  setKeepRunning: (v: boolean) => void;
   setFullscreen: (v: boolean) => void;
   setDotGridDensity: (v: DotGridDensity) => void;
   setReduceMotion: (v: ReduceMotionSetting) => void;
@@ -46,6 +49,7 @@ export const useUiStore = create<UiState>((set) => ({
   minimapOpen: true,
   startFullscreen: true,
   showNamesOnHover: true,
+  keepRunning: false,
   fullscreen: false,
   dotGridDensity: 'normal',
   reduceMotion: 'system',
@@ -58,6 +62,7 @@ export const useUiStore = create<UiState>((set) => ({
   toggleMinimap: () => set((s) => ({ minimapOpen: !s.minimapOpen })),
   setStartFullscreen: (startFullscreen) => set({ startFullscreen }),
   setShowNamesOnHover: (showNamesOnHover) => set({ showNamesOnHover }),
+  setKeepRunning: (keepRunning) => set({ keepRunning }),
   setFullscreen: (fullscreen) => set({ fullscreen }),
   setDotGridDensity: (dotGridDensity) => set({ dotGridDensity }),
   setReduceMotion: (reduceMotion) => set({ reduceMotion }),

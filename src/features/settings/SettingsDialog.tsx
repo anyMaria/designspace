@@ -13,11 +13,19 @@ import { loadLibraryStats, type LibraryStats } from './libraryStats';
 import { LibrarySection } from './LibrarySection';
 import { CanvasSection } from './CanvasSection';
 import { VocabularySection } from './VocabularySection';
+import { SyncSection } from '@/features/sync/SyncSection';
 import { ContentNetworkSection } from './ContentNetworkSection';
 
-type Section = 'library' | 'canvas' | 'contentNetwork' | 'vocabularies' | 'about';
+type Section = 'library' | 'canvas' | 'contentNetwork' | 'sync' | 'vocabularies' | 'about';
 
-const SECTIONS: Section[] = ['library', 'canvas', 'contentNetwork', 'vocabularies', 'about'];
+const SECTIONS: Section[] = [
+  'library',
+  'canvas',
+  'contentNetwork',
+  'sync',
+  'vocabularies',
+  'about',
+];
 
 export interface SettingsDialogProps {
   platform: Platform;
@@ -42,7 +50,7 @@ export function SettingsDialog({ platform, library, onClose }: SettingsDialogPro
             overflowY: 'auto',
           }}
         >
-          {SECTIONS.map((id) => (
+          {SECTIONS.filter((id) => id !== 'sync' || platform.sync).map((id) => (
             <button
               key={id}
               type="button"
@@ -66,6 +74,8 @@ export function SettingsDialog({ platform, library, onClose }: SettingsDialogPro
             <LibrarySection platform={platform} library={library} />
           ) : section === 'canvas' ? (
             <CanvasSection platform={platform} />
+          ) : section === 'sync' ? (
+            <SyncSection platform={platform} />
           ) : section === 'vocabularies' ? (
             <VocabularySection platform={platform} />
           ) : (

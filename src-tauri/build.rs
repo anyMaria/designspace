@@ -37,6 +37,15 @@ const APP_COMMANDS: &[&str] = &[
     "export_library_zip",
     "machine_settings_read",
     "machine_settings_write",
+    "cache_read",
+    "media_size",
+    "media_read_range",
+    "sync_status",
+    "sync_connect",
+    "sync_disconnect",
+    "sync_request",
+    "sync_pick_up",
+    "set_keep_running",
 ];
 
 fn main() {

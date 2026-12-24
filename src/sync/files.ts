@@ -6,6 +6,7 @@ import { logger } from '@/lib/logger';
 import { SyncError, type Pickup, type PullResponse, type SyncApi } from './api';
 import { gateOf } from './gate';
 import { noteOwnFiles } from './local';
+import { isRemotePath } from './paths';
 import type { LightKind, LightRequest, LightResult } from './light';
 
 /** Moving files between the devices and Cloudflare, one at a time and in steps that can stop
@@ -84,7 +85,6 @@ export class FilesSync {
     this.db = gateOf(platform).quiet;
   }
 
-
   /** Something was deleted for good: tidy up Cloudflare with the next round. */
   reconcileSoon(): void {
     this.lastReconcile = 0;
@@ -141,6 +141,20 @@ export class FilesSync {
     }
   }
 
+  /** An item's file on this device; the library knows its type better than the file system. */
+  private async local(owner: FileOwner | null): Promise<FileSource | null> {
+    if (!owner?.path) return null;
+    if (this.backend.role === 'pc' && isRemotePath(owner.path)) return null;
+    const file = await this.backend.source(owner.path);
+    return (
+      file && {
+        size: file.size,
+        type: file.type || owner.type,
+        slice: (start, end) => file.slice(start, end),
+      }
+    );
+  }
+
   private async owner(hash: string): Promise<FileOwner | null> {
     const [row] = await this.db.select<DbRow>(
       `SELECT * FROM (
@@ -181,7 +195,8 @@ export class FilesSync {
     let upload = saved?.key === key ? saved : null;
     if (!upload) {
       const started = await this.api.startUpload({ key, size: file.size, type: file.type, name });
-      if (!started.uploadId || !started.partSize) return started.state === 'done' ? 'done' : 'ready';
+      if (!started.uploadId || !started.partSize)
+        return started.state === 'done' ? 'done' : 'ready';
       upload = { key, uploadId: started.uploadId, partSize: started.partSize, parts: [] };
       await save(upload);
     }
@@ -247,7 +262,7 @@ export class FilesSync {
 
   private async processFile(row: FileRow, lightOnline: boolean): Promise<void> {
     const owner = await this.owner(row.hash);
-    const file = owner?.path ? await this.backend.source(owner.path) : null;
+    const file = await this.local(owner);
     if (!owner || !file) {
       // Nothing left on this device to send.
       await this.db.execute(
@@ -335,9 +350,10 @@ export class FilesSync {
   }
 
   private async letGo(hash: string): Promise<void> {
-    await this.db.execute("UPDATE cloud_files SET original = 'safe', upload = NULL WHERE hash = ?", [
-      hash,
-    ]);
+    await this.db.execute(
+      "UPDATE cloud_files SET original = 'safe', upload = NULL WHERE hash = ?",
+      [hash],
+    );
     await this.backend.dropOriginal?.(hash);
   }
 
@@ -360,8 +376,7 @@ export class FilesSync {
         try {
           for (const size of THUMB_SIZES) {
             const bytes = await this.backend.readCache(`${size}/${id}`);
-            if (bytes)
-              await this.upload(`t/${id}/${version}-${size}`, bytesSource(bytes), null);
+            if (bytes) await this.upload(`t/${id}/${version}-${size}`, bytesSource(bytes), null);
           }
           await this.db.execute(
             `INSERT INTO cloud_thumbs (item_id, thumb_v, have_v) VALUES (?1, ?2, ?2)
@@ -427,10 +442,8 @@ export class FilesSync {
     const { hash } = pickup;
     if (!this.backend.pickUp) return;
     let owner = await this.owner(hash);
-    let path = owner?.path && !owner.path.startsWith('cloud/') ? owner.path : null;
-    if (!path || !(await this.backend.source(path))) {
-      const result = await this.backend.pickUp(hash, owner?.name || pickup.name || hash);
-      path = result.relPath;
+    if (!(await this.local(owner))) {
+      const { relPath: path } = await this.backend.pickUp(hash, owner?.name || pickup.name || hash);
       if (owner) {
         await this.db.batch([
           { sql: 'UPDATE items SET file_path = ? WHERE file_hash = ?', params: [path, hash] },
@@ -449,7 +462,7 @@ export class FilesSync {
       hash,
       items.map((r) => String(r.id)),
     );
-    const file = await this.backend.source(path);
+    const file = await this.local(owner);
     if (!file) throw new Error('the picked up file is not in the library');
     const online = (await this.api.fileStates([`l/${hash}`])).get(`l/${hash}`) === 'ready';
     let hasLight = false;
@@ -470,10 +483,7 @@ export class FilesSync {
   /** A phone asked for the full original. */
   private async sendRequested(hash: string): Promise<void> {
     const owner = await this.owner(hash);
-    const file =
-      owner?.path && !owner.path.startsWith('cloud/')
-        ? await this.backend.source(owner.path)
-        : null;
+    const file = await this.local(owner);
     if (!owner || !file) {
       await this.api.requestFailed(hash);
       return;

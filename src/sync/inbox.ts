@@ -1,7 +1,11 @@
 import type { DbStatement, Platform } from '@/platform/types';
 import { noteGeometry } from '@/design/tokens';
 import { enrichLink } from '@/features/import/importLink';
-import { importFiles, planBatchPlacements, type PlacementTarget } from '@/features/import/importItems';
+import {
+  importFiles,
+  planBatchPlacements,
+  type PlacementTarget,
+} from '@/features/import/importItems';
 import { newId } from '@/lib/ids';
 import { emptyNoteBody } from '@/lib/noteText';
 import { detectMediaKind } from '@/lib/fileKinds';
@@ -133,4 +137,3 @@ export async function addSentFile(
   if (isHeic(fileName, type)) file = await heicToJpeg(file);
   await importFiles(platform, [file], ORIGIN, undefined, { background: true });
 }
-

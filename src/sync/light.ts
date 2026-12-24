@@ -130,8 +130,7 @@ async function lightVideo(file: FileSource, request: LightRequest): Promise<Ligh
           ? { codec: 'aac' }
           : { codec: 'aac', quality: new M.Quality({ bitrate: AUDIO_BITRATE }) },
     });
-    const keeps = (type: string): boolean =>
-      conversion.utilizedTracks.some((t) => t.type === type);
+    const keeps = (type: string): boolean => conversion.utilizedTracks.some((t) => t.type === type);
     // A copy that lost its sound would look like a broken video.
     if (!conversion.isValid || !keeps('video') || (audio && !keeps('audio')))
       return {

@@ -150,6 +150,8 @@ export interface Platform {
     importBytes(name: string, bytes: Uint8Array): Promise<ImportResult>;
     importUrl(url: string): Promise<ImportResult>;
     originalUrl(relPath: string): string;
+    /** Web app only: the original as a file on disk, so it needn't be read into memory. */
+    originalFile?(relPath: string): Promise<Blob | null>;
     reveal(relPath: string): Promise<void>;
     purge(relPaths: string[]): Promise<void>;
     /** Recursive folder listing for the Folder… entry point (§2.3) — Tauri only. */
@@ -230,6 +232,8 @@ export interface Platform {
     onFullscreenChange(cb: (on: boolean) => void): () => void;
     /** Gives the window keyboard focus again (a style change can leave WebView2 without it). */
     focus(): Promise<void>;
+    /** Windows app only: closing the window hides it, with an icon next to the clock. */
+    setKeepRunning?(on: boolean): Promise<void>;
   };
 
   clipboard: {

@@ -12,8 +12,7 @@ function toBlob(canvas: AnyCanvas, type: string, quality: number): Promise<Blob>
 }
 
 function isOpaque(canvas: AnyCanvas): boolean {
-  const ctx = canvas.getContext('2d') as
-    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  const ctx = canvas.getContext('2d');
   if (!ctx) return true;
   const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
   for (let i = 3; i < data.length; i += 4) if (data[i] < 255) return false;

@@ -35,7 +35,7 @@ export async function addToInbox(
   const size = int(request.headers.get('Content-Length') ?? '', 'bad_size');
   if (size === 0 || !request.body) throw new ApiError(400, 'empty');
   const encodedName = optStr(request.headers.get('X-Name'), 900);
-  let name: string | null = null;
+  let name: string | null;
   try {
     name = encodedName ? decodeURIComponent(encodedName) : null;
   } catch {

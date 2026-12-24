@@ -25,7 +25,7 @@ pub struct ImportResult {
     pub duplicate_of: Option<String>,
 }
 
-fn guess_mime(name: &str, bytes: &[u8]) -> String {
+pub(crate) fn guess_mime(name: &str, bytes: &[u8]) -> String {
     if let Some(kind) = infer::get(bytes) {
         return kind.mime_type().to_string();
     }
@@ -57,7 +57,11 @@ fn find_duplicate(conn: &Connection, hash: &str) -> rusqlite::Result<Option<(Str
               WHERE ff.file_hash = ?1 AND ff.deleted_at IS NULL
          ) ORDER BY deleted_at IS NULL DESC, created_at DESC LIMIT 1",
         params![hash],
-        |row| Ok((row.get(0)?, row.get(1)?)),
+        // An item that came from a phone has no path until its file has arrived.
+        |row| {
+            let path: Option<String> = row.get(1)?;
+            Ok((row.get(0)?, path.unwrap_or_default()))
+        },
     )
     .optional()
 }
@@ -65,7 +69,7 @@ fn find_duplicate(conn: &Connection, hash: &str) -> rusqlite::Result<Option<(Str
 /// The last 6 characters of a fresh ULID — unique and short, matching the `slug-id.ext` naming
 /// in §5.1. It's independent of the eventual `items.id`: Rust imports the file before the
 /// frontend has created that row (§4.1 example flow).
-fn short_suffix() -> String {
+pub(crate) fn short_suffix() -> String {
     let ulid = ulid::Ulid::generate().to_string();
     ulid[ulid.len() - 6..].to_ascii_lowercase()
 }
@@ -407,6 +411,18 @@ pub fn cache_has(
         .iter()
         .map(|k| dir.join(cache_file_name(k)).is_file())
         .collect())
+}
+
+/// A preview's bytes (to send it to the owner's other devices); empty when there is none.
+#[tauri::command]
+pub fn cache_read(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    key: String,
+) -> AppResult<tauri::ipc::Response> {
+    let dir = cache_dir(&app, &current_library_id(&state)?)?;
+    let bytes = fs::read(dir.join(cache_file_name(&key))).unwrap_or_default();
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]

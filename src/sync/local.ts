@@ -90,7 +90,11 @@ export async function noteRemote(db: Db, role: Role, ops: Op[]): Promise<void> {
     });
   if (statements.length > 0) await db.batch(statements);
 
-  if (role === 'web' && items.length > 0) await notePaths(db, items.map((op) => op.k));
+  if (role === 'web' && items.length > 0)
+    await notePaths(
+      db,
+      items.map((op) => op.k),
+    );
 }
 
 export async function notePaths(db: Db, ids: string[] | null): Promise<void> {

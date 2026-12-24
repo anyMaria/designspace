@@ -88,6 +88,7 @@ import {
 } from '@/design/components';
 import { useEscape } from '@/app/useEscape';
 import { en } from '@/i18n/en';
+import { useStorageWarning } from '@/features/sync/useStorageWarning';
 import { SettingsDialog } from '@/features/settings/SettingsDialog';
 
 export interface ShellProps {
@@ -101,6 +102,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
   useGlobalShortcuts(platform);
   useUndoRedoShortcuts();
   useSoftLimitNotice();
+  useStorageWarning();
   const tool = useUiStore((s) => s.tool);
   const setTool = useUiStore((s) => s.setTool);
   const wheelMode = useUiStore((s) => s.wheelMode);

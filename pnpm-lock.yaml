@@ -9,7 +9,7 @@ importers:
   .:
     dependencies:
       '@noble/hashes':
-        specifier: ^2.5.1
+        specifier: 2.5.1
         version: 2.5.1
       '@sqlite.org/sqlite-wasm':
         specifier: 3.55.0-build1

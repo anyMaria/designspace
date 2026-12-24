@@ -48,14 +48,18 @@ export class VideoIngestQueue {
     }
   }
 
+  private async read(item: VideoQueueItem): Promise<Blob | ArrayBuffer> {
+    const file = await this.platform.media.originalFile?.(item.relPath);
+    if (file) return file;
+    const res = await fetch(this.platform.media.originalUrl(item.relPath));
+    if (!res.ok) throw new Error(`HTTP ${res.status} for ${res.url}`);
+    return res.arrayBuffer();
+  }
+
   private async process(item: VideoQueueItem): Promise<void> {
     const now = new Date().toISOString();
     try {
-      const url = this.platform.media.originalUrl(item.relPath);
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status} for ${res.url}`);
-      const bytes = await res.arrayBuffer();
-      const derived = await extractVideoDerivatives(bytes, item.mime);
+      const derived = await extractVideoDerivatives(await this.read(item), item.mime);
 
       await this.platform.cache.put(`t128/${item.itemId}`, new Uint8Array(derived.t128));
       await this.platform.cache.put(`t512/${item.itemId}`, new Uint8Array(derived.t512));

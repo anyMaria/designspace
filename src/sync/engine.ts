@@ -184,8 +184,7 @@ export class SyncEngine {
     if (!state.epoch) {
       if (this.backend.role === 'pc') await this.startLibrary();
       else await this.replaceLibrary();
-    } else if (!state.capture)
-      await this.gate.quiet.execute('UPDATE sync_state SET capture = 1');
+    } else if (!state.capture) await this.gate.quiet.execute('UPDATE sync_state SET capture = 1');
 
     let pulled = await this.pullAll();
     while (await this.pushAll()) pulled = await this.pullAll();
@@ -360,8 +359,7 @@ export class SyncEngine {
   private async takeInbox(pulled: PullResponse): Promise<void> {
     for (const { id, type, createdAt } of pulled.inbox) {
       const heic = isHeic(null, type);
-      const mine =
-        this.backend.role === 'pc' ? !heic : heic || pulled.now - createdAt > PC_FIRST;
+      const mine = this.backend.role === 'pc' ? !heic : heic || pulled.now - createdAt > PC_FIRST;
       if (!mine || (this.inboxFailed.get(id) ?? 0) > this.hooks.now()) continue;
       try {
         const entry = await this.api.claimInbox(id);
