@@ -166,6 +166,12 @@ export class SyncApi {
       await this.json('POST', '/api/files/delete', { keys: keys.slice(i, i + 500) });
   }
 
+  /** The copy that a phone sees: the PC needs it for a video that it can't play itself. */
+  async light(hash: string): Promise<Blob> {
+    const { body, headers } = await this.raw({ method: 'GET', path: `/_media/${hash}` });
+    return new Blob([body], { type: headers['content-type'] ?? '' });
+  }
+
   putFile(
     key: string,
     body: Uint8Array<ArrayBuffer>,

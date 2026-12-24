@@ -3,6 +3,7 @@ import type { ItemKind } from '@/state/types';
 import { rowToFontFile } from '@/db/rowMapping';
 import { enrichLink } from '@/features/import/importLink';
 import { createRow, planBatchPlacements } from '@/features/import/importItems';
+import { thumbArrived } from '@/lib/thumbs';
 import { detectMediaKind } from '@/lib/fileKinds';
 import { useFontFilesStore } from '@/state/fontFilesStore';
 import { useToastStore } from '@/state/toastStore';
@@ -34,7 +35,10 @@ export function getSync(platform: Platform): SyncEngine | null {
         { kind: detectMediaKind(fileName) ?? 'image', relPath, fileName, hash, size, mime: type },
       );
     },
-    onThumbs: (id) => refreshItems(platform, [id]),
+    onThumbs: (id) => {
+      thumbArrived(id);
+      return refreshItems(platform, [id]);
+    },
     onMerged: (changed, copies) => onMerged(platform, changed, copies),
     onReplaced: () => reloadStores(platform),
     addText: (text) => addText(platform, text),

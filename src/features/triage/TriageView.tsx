@@ -209,7 +209,7 @@ export function TriageView({ platform }: { platform: Platform }) {
               />
             </div>
           </div>
-          <div className="ds-triage__fields">
+          <div key={item.id} className="ds-triage__fields">
             <h3 className="font-display">{item.title}</h3>
 
             <Field label={en.vocabulary.facets.type}>

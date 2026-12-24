@@ -1,5 +1,12 @@
-import type { FolderListing, ImportResult, LibraryInfo, Platform } from '@/platform/types';
+import type {
+  FolderListing,
+  ImportResult,
+  LibraryInfo,
+  Platform,
+  SyncBackend,
+} from '@/platform/types';
 import { BrowserShell, notSupported } from './BrowserShell';
+import { DevSync } from './devSync';
 import { SqlJsDb } from './sqljsDb';
 import {
   idbDelete,
@@ -26,6 +33,7 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 export class BrowserPlatform extends BrowserShell implements Platform {
   readonly kind = 'browser';
   readonly db: Platform['db'];
+  readonly sync?: SyncBackend;
   private sqljs: SqlJsDb;
   private libraryInfo: LibraryInfo | null = null;
   private objectUrls = new Map<string, string>();
@@ -35,6 +43,12 @@ export class BrowserPlatform extends BrowserShell implements Platform {
     super();
     this.sqljs = new SqlJsDb();
     this.db = this.sqljs;
+    if (new URLSearchParams(location.search).get('sync') === 'dev') {
+      this.sync = new DevSync((name, bytes) => this.media.importBytes(name, bytes));
+      // Connecting makes a backup first, which a browser tab has nowhere to put.
+      const none = { id: '', path: '', createdAt: '', sizeBytes: 0 };
+      this.backups = { ...this.backups, now: () => Promise.resolve(none) };
+    }
     window.addEventListener('beforeunload', () => {
       void this.sqljs.flush();
     });

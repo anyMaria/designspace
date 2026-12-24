@@ -120,6 +120,7 @@ export function App() {
           useBoardStore.getState().setCurrentBoardId(libraryBoardId);
           void resumeAllIngest(platform);
           void purgeExpiredTrash(platform);
+          void startSync(platform); // only with ?sync=dev
           if (!cancelled)
             setBoot({ phase: 'ready', platform, library, libraryBoardId, benchCount: bench });
           return;

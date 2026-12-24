@@ -10,8 +10,10 @@ import type { Engine } from '@/canvas/Engine';
 import { PdfFocusViewer } from './PdfFocusViewer';
 import { FontFocusViewer } from './FontFocusViewer';
 import { LinkFocusViewer } from './LinkFocusViewer';
+import { FocusVideo } from './FocusVideo';
 import { ZoomableImage } from './ZoomableImage';
 import { useEscape } from '@/app/useEscape';
+import './focus.css';
 
 /** Full-window overlay for one image (§2.12). Simplifications logged in docs/DECISIONS.md: no
  * zoom/pan/fit-vs-1:1 toggle yet (the image is always letterboxed to fit), and no collapsible
@@ -66,23 +68,8 @@ export function FocusView({ platform, engine }: { platform: Platform; engine: En
   if (!itemId || !item) return null;
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 10,
-        background: 'rgba(8, 2, 12, 0.9)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-      onClick={close}
-    >
-      <div
-        style={{ position: 'absolute', top: 'var(--space-4)', right: 'var(--space-4)' }}
-        onClick={(e) => e.stopPropagation()}
-      >
+    <div className="ds-focus" onClick={close}>
+      <div className="ds-focus__close" onClick={(e) => e.stopPropagation()}>
         <IconButton
           icon={<X size={20} strokeWidth={1.75} />}
           label={en.focusView.close}
@@ -92,12 +79,7 @@ export function FocusView({ platform, engine }: { platform: Platform; engine: En
 
       {hasPrev && (
         <div
-          style={{
-            position: 'absolute',
-            left: 'var(--space-4)',
-            top: '50%',
-            transform: 'translateY(-50%)',
-          }}
+          className="ds-focus__step ds-focus__step--previous"
           onClick={(e) => e.stopPropagation()}
         >
           <IconButton
@@ -108,15 +90,7 @@ export function FocusView({ platform, engine }: { platform: Platform; engine: En
         </div>
       )}
       {hasNext && (
-        <div
-          style={{
-            position: 'absolute',
-            right: 'var(--space-4)',
-            top: '50%',
-            transform: 'translateY(-50%)',
-          }}
-          onClick={(e) => e.stopPropagation()}
-        >
+        <div className="ds-focus__step ds-focus__step--next" onClick={(e) => e.stopPropagation()}>
           <IconButton
             icon={<ChevronRight size={20} strokeWidth={1.75} />}
             label={en.focusView.next}
@@ -129,63 +103,21 @@ export function FocusView({ platform, engine }: { platform: Platform; engine: En
         <ZoomableImage
           key={item.id}
           src={platform.media.originalUrl(item.filePath)}
+          preview={platform.cache.url(`t512/${item.id}`, item.thumbV)}
           alt={item.title}
           onPrevious={hasPrev ? () => useFocusStore.getState().open(order[index - 1]) : undefined}
           onNext={hasNext ? () => useFocusStore.getState().open(order[index + 1]) : undefined}
         />
       )}
-      {item.kind === 'video' &&
-        item.filePath &&
-        (item.status === 'unsupported' ? (
-          <div
-            style={{
-              width: 'min(85vw, 640px)',
-              aspectRatio: '16 / 9',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: 'var(--surface-2)',
-              borderRadius: 'var(--radius-sm)',
-              color: 'var(--text-2)',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {en.video.unsupportedFallback}
-          </div>
-        ) : (
-          // "Player with controls, loop, mute" (§2.4) — the browser's own controls include mute;
-          // `loop` restarts at the end rather than closing Focus view.
-          <video
-            key={item.id}
-            src={platform.media.originalUrl(item.filePath)}
-            controls
-            loop
-            autoPlay
-            playsInline
-            style={{
-              maxWidth: '85vw',
-              maxHeight: '80vh',
-              borderRadius: 'var(--radius-sm)',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {en.video.playerFallback}
-          </video>
-        ))}
+      {item.kind === 'video' && item.filePath && (
+        <FocusVideo key={item.id} platform={platform} item={item} />
+      )}
       {item.kind === 'pdf' &&
         item.filePath &&
         (item.status === 'unsupported' ? (
           <div
-            style={{
-              width: 'min(85vw, 640px)',
-              aspectRatio: '3 / 4',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: 'var(--surface-2)',
-              borderRadius: 'var(--radius-sm)',
-              color: 'var(--text-2)',
-            }}
+            className="ds-focus__message"
+            style={{ aspectRatio: '3 / 4' }}
             onClick={(e) => e.stopPropagation()}
           >
             {en.pdf.unsupportedFallback}
@@ -197,16 +129,8 @@ export function FocusView({ platform, engine }: { platform: Platform; engine: En
         item.filePath &&
         (item.status === 'unsupported' ? (
           <div
-            style={{
-              width: 'min(85vw, 640px)',
-              aspectRatio: '8 / 5',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: 'var(--surface-2)',
-              borderRadius: 'var(--radius-sm)',
-              color: 'var(--text-2)',
-            }}
+            className="ds-focus__message"
+            style={{ aspectRatio: '8 / 5' }}
             onClick={(e) => e.stopPropagation()}
           >
             {en.font.unsupportedFallback}
@@ -215,11 +139,7 @@ export function FocusView({ platform, engine }: { platform: Platform; engine: En
           <FontFocusViewer key={item.id} platform={platform} item={item} />
         ))}
       {item.kind === 'link' && <LinkFocusViewer key={item.id} platform={platform} item={item} />}
-      {item.kind !== 'link' && (
-        <div style={{ marginTop: 'var(--space-4)', color: 'var(--text-2)' }}>
-          {item.title || item.fileName}
-        </div>
-      )}
+      {item.kind !== 'link' && <div className="ds-focus__title">{item.title || item.fileName}</div>}
     </div>
   );
 }

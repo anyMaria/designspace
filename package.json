@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "sync:dev": "wrangler dev --port 8787 --var SETUP_KEY:designspace-local-setup-key",
     "build:web": "vite build -c vite.web.config.ts && vite build -c vite.sw.config.ts",
     "preview": "vite preview",
     "tauri": "tauri",

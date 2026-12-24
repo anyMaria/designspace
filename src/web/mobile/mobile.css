@@ -501,6 +501,16 @@
   padding: var(--space-4) var(--m-side) calc(var(--space-4) + var(--m-bottom));
   border-left: none;
 }
+.ds-m .ds-triage__buttons {
+  position: sticky;
+  bottom: calc(-1 * (var(--space-4) + var(--m-bottom)));
+  z-index: 1;
+  justify-content: flex-end;
+  margin: auto calc(-1 * var(--m-side)) calc(-1 * (var(--space-4) + var(--m-bottom)));
+  padding: var(--space-3) var(--m-side) calc(var(--space-3) + var(--m-bottom));
+  border-top: 1px solid var(--hairline);
+  background: var(--canvas);
+}
 .ds-m .ds-dialog {
   min-width: 0;
   max-width: calc(100vw - 2 * var(--space-4));

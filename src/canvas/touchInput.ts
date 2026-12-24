@@ -98,8 +98,7 @@ export function attachTouchInput(container: HTMLElement, options: TouchInputOpti
     send('contextmenu', start, { button: 2 });
   }
 
-  function tapped(at: Point): void {
-    const now = performance.now();
+  function tapped(at: Point, now: number): void {
     const near = Math.hypot(at.x - lastTap.x, at.y - lastTap.y) < DOUBLE_TAP_DISTANCE;
     if (now - lastTap.at < DOUBLE_TAP && near) {
       lastTap = { at: -Infinity, x: 0, y: 0 };
@@ -185,7 +184,7 @@ export function attachTouchInput(container: HTMLElement, options: TouchInputOpti
     }
     mode = 'idle';
     if (ended === 'grab') {
-      if (isTap) tapped(at);
+      if (isTap) tapped(at, e.timeStamp);
       return; // the map's own logic finishes the drag
     }
     e.stopImmediatePropagation();
@@ -193,7 +192,7 @@ export function attachTouchInput(container: HTMLElement, options: TouchInputOpti
       send('pointermove', at);
       send('pointerdown', at, { buttons: 1 });
       send('pointerup', at);
-      tapped(at);
+      tapped(at, e.timeStamp);
     } else if (ended === 'pan') {
       startGlide();
       options.onPanEnd?.();

@@ -35,6 +35,10 @@ function csp(allowInlineScripts: boolean): string {
   );
 }
 
+/** For `?sync=dev` only (src/platform/browser/devSync.ts): the local Worker of `pnpm sync:dev`. */
+const WORKER = 'http://localhost:8787';
+const SYNC_PROXY = { '/api': WORKER, '/_media': WORKER, '/_thumb': WORKER };
+
 export default defineConfig({
   plugins: [react()],
   // Settings → About shows this rather than a hand-maintained duplicate — one source of truth
@@ -48,6 +52,7 @@ export default defineConfig({
     },
   },
   server: {
+    proxy: SYNC_PROXY,
     headers: {
       'Content-Security-Policy': csp(true),
       'Cross-Origin-Opener-Policy': 'same-origin',
@@ -55,6 +60,7 @@ export default defineConfig({
     },
   },
   preview: {
+    proxy: SYNC_PROXY,
     headers: {
       'Content-Security-Policy': csp(false),
       'Cross-Origin-Opener-Policy': 'same-origin',
@@ -68,6 +74,6 @@ export default defineConfig({
     globals: false,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
-    exclude: ['node_modules', 'dist', 'tests/e2e', 'src-tauri', 'crates'],
+    exclude: ['node_modules', 'dist', 'dist-web', '.wrangler', 'tests/e2e', 'src-tauri', 'crates'],
   },
 });

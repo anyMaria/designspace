@@ -120,6 +120,8 @@ export const en = {
   },
   video: {
     unsupportedFallback: "Can't play this video",
+    lightCopy: "This PC can't play the original, so this is the lighter copy.",
+    onlyOnPc: 'This video is not online. “Get original” on its page brings it here from the PC.',
     setCoverFrame: 'Set cover frame',
     playerFallback: "This browser can't play this video.",
   },
@@ -884,7 +886,7 @@ export const en = {
       'Full: new files stay on the device they were added on until there is room again.',
     ],
     storageHelp:
-      'What stays online are small copies, so your phone can show everything. The originals are on this PC. To make room, take the biggest copies off: those items then only show their preview on the phone.',
+      'What stays online are small copies, so your phone can show everything. The originals are on your PC. To make room, take the biggest copies off: those items then only show their preview on the phone.',
     biggest: 'Biggest files online',
     hideBiggest: 'Hide the list',
     removeOnline: 'Take off',

@@ -272,39 +272,41 @@ export function DetailsPanel({
         />
       </Field>
 
-      <Field label={en.connections.myConnections}>
-        {connections.length === 0 ? (
-          <span style={{ color: 'var(--text-3)', fontSize: 'var(--text-sm)' }}>
-            {en.connections.noConnections}
-          </span>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
-            {connections.map((c) => {
-              const otherId = c.fromId === item.id ? c.toId : c.fromId;
-              const otherTitle = items.get(otherId)?.title ?? otherId;
-              return (
-                <div
-                  key={c.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 'var(--space-2)',
-                    fontSize: 'var(--text-sm)',
-                  }}
-                >
-                  <span>{c.label ? `${otherTitle} — ${c.label}` : otherTitle}</span>
-                  <IconButton
-                    icon={<X size={14} strokeWidth={1.75} />}
-                    label={en.connections.removeConnection}
-                    onClick={() => removeConnection(c.id)}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Field>
+      {!phone && (
+        <Field label={en.connections.myConnections}>
+          {connections.length === 0 ? (
+            <span style={{ color: 'var(--text-3)', fontSize: 'var(--text-sm)' }}>
+              {en.connections.noConnections}
+            </span>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
+              {connections.map((c) => {
+                const otherId = c.fromId === item.id ? c.toId : c.fromId;
+                const otherTitle = items.get(otherId)?.title ?? otherId;
+                return (
+                  <div
+                    key={c.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 'var(--space-2)',
+                      fontSize: 'var(--text-sm)',
+                    }}
+                  >
+                    <span>{c.label ? `${otherTitle} — ${c.label}` : otherTitle}</span>
+                    <IconButton
+                      icon={<X size={14} strokeWidth={1.75} />}
+                      label={en.connections.removeConnection}
+                      onClick={() => removeConnection(c.id)}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Field>
+      )}
 
       {item.palette && item.palette.length > 0 && (
         <Field label={en.details.colors}>

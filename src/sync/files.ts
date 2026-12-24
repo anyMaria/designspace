@@ -29,6 +29,8 @@ export interface FilesHooks {
 
 /** What is uploaded in one go; bigger files go in parts of the size the Worker asks for. */
 const ONE_GO = 8 * 1024 * 1024;
+/** Small enough to send as it is when no lighter copy can be made. */
+const SMALL_VIDEO = 50 * 1024 * 1024;
 const FIRST_RETRY = 30_000;
 const LAST_RETRY = 6 * 60 * 60_000;
 const RECONCILE_EVERY = 6 * 60 * 60_000;
@@ -96,6 +98,7 @@ export class FilesSync {
     this.storageFull = false;
     await noteOwnFiles(this.db, this.backend.role);
     if (this.backend.role === 'pc') {
+      if (await this.downloadThumbs(keepGoing)) return true;
       for (const pickup of pulled.pickups) {
         if (!keepGoing()) return true;
         await this.guarded(`pickup ${pickup.hash}`, () => this.pickUp(pickup));
@@ -104,7 +107,6 @@ export class FilesSync {
         if (!keepGoing()) return true;
         await this.guarded(`request ${hash}`, () => this.sendRequested(hash));
       }
-      if (await this.downloadThumbs(keepGoing)) return true;
     }
     if (await this.uploadThumbs(keepGoing)) return true;
     if (await this.processFiles(keepGoing)) return true;
@@ -302,12 +304,15 @@ export class FilesSync {
   ): Promise<boolean> {
     let state = 'online';
     if (!online) {
-      const light = await this.hooks.makeLight(file, {
+      let light = await this.hooks.makeLight(file, {
         kind: owner.kind,
         fileName: owner.name,
         width: owner.width,
         height: owner.height,
       });
+      // A video this PC can't convert may still play on the phone that filmed it.
+      const small = file.size <= SMALL_VIDEO && this.backend.role === 'pc';
+      if (light.kind === 'none' && owner.kind === 'video' && small) light = { kind: 'original' };
       if (light.kind === 'none') {
         logger.info(`Sync: no lighter copy of ${hash}: ${light.reason}`);
         // A phone leaves it to the PC, which may be able to.

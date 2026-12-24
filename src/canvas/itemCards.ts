@@ -1,4 +1,4 @@
-import { thumbUrl } from '@/lib/thumbs';
+import { thumbUrl, thumbVersion } from '@/lib/thumbs';
 import { swatchColorsOf } from '@/lib/palette';
 import type { Item, Placement } from '@/state/types';
 import type { Platform } from '@/platform/types';
@@ -50,7 +50,7 @@ export function itemToCard(
   // A family that is a row of a collection shows its row strip.
   if (item.kind === 'font' && placement.parentId) {
     const ready = item.status === 'ok';
-    const url = ready ? platform.cache.url(`trow/${item.id}`, item.thumbV ?? 0) : null;
+    const url = ready ? platform.cache.url(`trow/${item.id}`, thumbVersion(item)) : null;
     return {
       ...baseCard(item, placement),
       z: (parentZ ?? placement.z) + 0.5,

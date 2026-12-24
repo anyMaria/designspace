@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { attachTouchInput } from '@/canvas/touchInput';
 
 const MOST = 8;
@@ -10,15 +10,19 @@ const SWIPE = 70;
  * a plain picture. */
 export function ZoomableImage({
   src,
+  preview,
   alt,
   onPrevious,
   onNext,
 }: {
   src: string;
+  /** Shown when the picture itself can't be reached (a phone without internet). */
+  preview: string;
   alt: string;
   onPrevious?: () => void;
   onNext?: () => void;
 }) {
+  const [missing, setMissing] = useState(false);
   const ref = useRef<HTMLImageElement>(null);
   const swipe = useRef({ onPrevious, onNext });
   useEffect(() => {
@@ -80,16 +84,12 @@ export function ZoomableImage({
   return (
     <img
       ref={ref}
-      src={src}
+      className="ds-focus__media"
+      src={missing ? preview : src}
+      onError={() => setMissing(true)}
       alt={alt}
       draggable={false}
-      style={{
-        maxWidth: '85vw',
-        maxHeight: '80vh',
-        objectFit: 'contain',
-        borderRadius: 'var(--radius-sm)',
-        touchAction: 'none',
-      }}
+      style={{ touchAction: 'none' }}
       onClick={(e) => e.stopPropagation()}
     />
   );
