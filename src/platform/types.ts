@@ -152,6 +152,9 @@ export interface Platform {
     originalUrl(relPath: string): string;
     /** Web app only: the original as a file on disk, so it needn't be read into memory. */
     originalFile?(relPath: string): Promise<Blob | null>;
+    /** Web app only: lets go of a file that was just stored and turned out to be in the library
+     * already, unless this device still has to send it. */
+    releaseCopy?(hash: string): Promise<void>;
     reveal(relPath: string): Promise<void>;
     purge(relPaths: string[]): Promise<void>;
     /** Recursive folder listing for the Folder… entry point (§2.3) — Tauri only. */

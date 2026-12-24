@@ -3,11 +3,12 @@ import type { Platform } from '@/platform';
 import { Button, Toggle } from '@/design/components';
 import { en } from '@/i18n/en';
 import { logger } from '@/lib/logger';
-import { useToastStore } from '@/state/toastStore';
 import { useUiStore } from '@/state/uiStore';
 import { getSync } from '@/sync/appSync';
 import { useSyncStore } from '@/sync/syncStore';
+import { CopyRow } from './CopyRow';
 import { DeviceList } from './DeviceList';
+import { DeviceSection } from './DeviceSection';
 import { StorageMeter } from './StorageMeter';
 import { SyncStatus } from './SyncStatus';
 import { errorCode, errorText } from './syncText';
@@ -22,35 +23,18 @@ function makeSetupKey(): string {
   return key;
 }
 
-/** Settings → Phone & iPad, in the Windows app. */
+/** Settings → Phone & iPad. */
 export function SyncSection({ platform }: { platform: Platform }) {
   const [address, setAddress] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     void platform.sync?.status().then((s) => setAddress(s?.address ?? null));
   }, [platform]);
   if (!platform.sync || address === undefined) return null;
+  if (platform.sync.role === 'web') return <DeviceSection platform={platform} />;
   return address === null ? (
     <Setup platform={platform} onConnected={setAddress} />
   ) : (
     <Connected platform={platform} address={address} onOff={() => setAddress(null)} />
-  );
-}
-
-export function CopyRow({ platform, value }: { platform: Platform; value: string }) {
-  return (
-    <div className="ds-sync__row">
-      <code className="ds-sync__code">{value}</code>
-      <Button
-        variant="secondary"
-        onClick={() =>
-          void platform.clipboard
-            .writeText(value)
-            .then(() => useToastStore.getState().show(en.sync.copied))
-        }
-      >
-        {en.sync.copy}
-      </Button>
-    </div>
   );
 }
 

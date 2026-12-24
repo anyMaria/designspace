@@ -72,3 +72,15 @@
   letter-spacing: 0.12em;
   user-select: all;
 }
+
+.ds-sync__steps {
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--text-2);
+}
+.ds-sync__steps li + li {
+  margin-top: var(--space-2);
+}
+.ds-sync__block > .ds-button {
+  text-decoration: none;
+}

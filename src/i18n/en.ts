@@ -481,6 +481,7 @@ export const en = {
     counts: (items: number, boards: number) =>
       `${items} item${items === 1 ? '' : 's'} · ${boards} board${boards === 1 ? '' : 's'}`,
     help: 'Things stay here for 30 days, then they\'re deleted. "Delete forever" moves the original files to the Windows Recycle Bin.',
+    helpAway: 'Things stay here for 30 days, then your PC deletes them.',
     selected: (n: number) => `${n} selected`,
     selectAll: 'Select all',
     emptyTrash: 'Empty trash…',
@@ -502,6 +503,7 @@ export const en = {
     autoPurgeNote: 'Items are deleted forever automatically 30 days after being trashed.',
   },
   focusView: {
+    open: 'Open',
     close: 'Close',
     previous: 'Previous',
     next: 'Next',
@@ -999,5 +1001,19 @@ export const en = {
     items: (n: number) => (n === 1 ? '1 item' : `${n} items`),
     noTerms: 'None yet',
     addTerm: 'Add',
+    boardsNone: 'On no board yet.',
+    newestInbox: 'Sort them one by one',
+    onThisDevice: 'On this device',
+    usedHere: (size: string) => `${size} used`,
+    notSafe:
+      'This browser may clear the library when space runs low. Add Designspace to the Home Screen to keep it safe.',
+    version: 'Version',
+    noteColor: 'Color',
+    details: 'Details',
+    trashed: 'Moved to Trash',
+    undo: 'Undo',
+    showAll: 'Show everything',
+    open: 'Open',
+    tapToConnect: 'Now tap the item to connect it to',
   },
 } as const;

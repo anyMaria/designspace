@@ -67,6 +67,14 @@ export class WebPlatform extends BrowserShell implements Platform {
       return itemId ? thumbUrl(itemId, 't512', 0) : `/_media/${relPath.slice('cloud/'.length)}`;
     },
     originalFile: (relPath: string): Promise<Blob | null> => readOriginal(relPath),
+    releaseCopy: async (hash: string): Promise<void> => {
+      // "safe": the PC has it. Anything else, or not listed yet, is only here.
+      const rows = await this.db.select(
+        "SELECT 1 FROM cloud_files WHERE hash = ? AND original = 'safe'",
+        [hash],
+      );
+      if (rows.length > 0) await this.sync.dropOriginal?.(hash);
+    },
     reveal: (): Promise<void> => notSupported('media.reveal'),
     purge: (): Promise<void> => notSupported('media.purge'),
     listFolder: (): Promise<FolderListing> => notSupported('media.listFolder'),
@@ -193,7 +201,12 @@ class WebSync implements SyncBackend {
 
   async putLight(hash: string, bytes: Uint8Array<ArrayBuffer>, type: string): Promise<void> {
     const cache = await caches.open(MEDIA_CACHE);
-    await cache.put(mediaKey(hash), new Response(bytes, { headers: { 'Content-Type': type } }));
+    await cache.put(
+      mediaKey(hash),
+      new Response(bytes, {
+        headers: { 'Content-Type': type, 'Content-Length': String(bytes.byteLength) },
+      }),
+    );
   }
 
   async dropOriginal(hash: string): Promise<void> {

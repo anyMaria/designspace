@@ -6,6 +6,7 @@ import { useTermStore } from '@/state/termStore';
 import { useFocusStore } from '@/state/focusStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useManualConnectionsStore } from '@/state/manualConnectionsStore';
+import { OriginalSection } from '@/features/sync/OriginalSection';
 import { LinkPictureSection } from './LinkPictureSection';
 import { InlineDescription } from './InlineDescription';
 import { KindIcon } from '@/lib/kindIcon';
@@ -32,7 +33,17 @@ import { en } from '@/i18n/en';
 const MOST_USED_TYPE_COUNT = 8;
 
 /** Details panel for a single selected item — §2.6. Bulk (several items) lands in M2-4. */
-export function DetailsPanel({ platform, item }: { platform: Platform; item: Item }) {
+export function DetailsPanel({
+  platform,
+  item,
+  phone = false,
+}: {
+  platform: Platform;
+  item: Item;
+  /** Under a big picture on a phone, where the Color studio and the side panels don't exist. */
+  phone?: boolean;
+}) {
+  const isPc = platform.kind !== 'web';
   const terms = useTermStore((s) => s.terms);
   const itemTermIds = useTermStore((s) => s.itemTerms.get(item.id)) ?? new Set<string>();
 
@@ -150,9 +161,9 @@ export function DetailsPanel({ platform, item }: { platform: Platform; item: Ite
         {kindLabelOf(item)}
       </div>
 
-      {item.kind === 'link' && <LinkPictureSection platform={platform} item={item} />}
+      {!phone && item.kind === 'link' && <LinkPictureSection platform={platform} item={item} />}
 
-      {item.kind === 'image' && item.status === 'ok' && (
+      {!phone && item.kind === 'image' && item.status === 'ok' && (
         <button
           type="button"
           onClick={() => useFocusStore.getState().open(item.id)}
@@ -186,11 +197,13 @@ export function DetailsPanel({ platform, item }: { platform: Platform; item: Ite
         <Field
           label={en.description.field}
           action={
-            <IconButton
-              icon={<Maximize2 size={14} strokeWidth={1.75} />}
-              label={en.description.openBeside}
-              onClick={() => useDescriptionStore.getState().open(item.id)}
-            />
+            !phone && (
+              <IconButton
+                icon={<Maximize2 size={14} strokeWidth={1.75} />}
+                label={en.description.openBeside}
+                onClick={() => useDescriptionStore.getState().open(item.id)}
+              />
+            )
           }
         >
           <InlineDescription key={item.id} platform={platform} itemId={item.id} />
@@ -300,7 +313,7 @@ export function DetailsPanel({ platform, item }: { platform: Platform; item: Ite
               <Swatch key={p.hex} hex={p.hex} />
             ))}
           </div>
-          {item.kind === 'image' && (
+          {!phone && item.kind === 'image' && (
             <Button
               variant="secondary"
               style={{ marginTop: 'var(--space-2)' }}
@@ -365,6 +378,8 @@ export function DetailsPanel({ platform, item }: { platform: Platform; item: Ite
         <Toggle checked={item.favorite} onChange={toggleFavorite} label={en.details.favorite} />
       </div>
 
+      {!isPc && <OriginalSection key={item.id} platform={platform} item={item} />}
+
       <Field label={en.details.info}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
           <InfoRow label={en.details.infoKind} value={en.kind[item.kind]} />
@@ -384,9 +399,11 @@ export function DetailsPanel({ platform, item }: { platform: Platform; item: Ite
           {item.pageCount != null && (
             <InfoRow label={en.details.infoPages} value={String(item.pageCount)} />
           )}
-          {item.filePath && <InfoRow label={en.details.infoLocation} value={item.filePath} />}
+          {isPc && item.filePath && (
+            <InfoRow label={en.details.infoLocation} value={item.filePath} />
+          )}
         </div>
-        {item.filePath && (
+        {isPc && item.filePath && (
           <Button
             variant="ghost"
             onClick={() => void platform.media.reveal(item.filePath!)}

@@ -70,7 +70,7 @@ export async function addText(platform: Platform, text: string): Promise<string>
       {
         sql: `INSERT INTO items (id, kind, title, status, derived_v, created_at, updated_at,
                 sorted_at, body, body_text, color)
-              VALUES (?, 'note', '', 'ok', 0, ?, ?, ?, ?, ?, 'yellow')`,
+              VALUES (?, 'note', '', 'ok', 0, ?, ?, ?, ?, ?, 'cream')`,
         params: [id, now, now, now, JSON.stringify(body), clean],
       },
       placementStatement(id, { ...at, rect }, now),

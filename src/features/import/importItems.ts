@@ -600,15 +600,18 @@ export async function importFiles(
     if (useImportStore.getState().cancelRequested) break;
     const file = supported[i];
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const hash = await sha256Hex(bytes);
+      // The web app stores while it hashes: a phone can't hold a long video in memory.
+      const stored = platform.kind === 'web' ? await platform.media.importFile(file) : null;
+      const bytes = stored ? null : new Uint8Array(await file.arrayBuffer());
+      const hash = stored?.hash ?? (await sha256Hex(bytes ?? new Uint8Array()));
       const dup = await findByHash(platform, hash);
       if (dup) {
+        if (stored) await platform.media.releaseCopy?.(hash);
         if (!layout?.background) announceDuplicate(platform, dup.id, dup.deletedAt, flyTo);
       } else if (seenFontHashes.has(hash)) {
         // The same font twice in one batch: the first is enough.
       } else {
-        const result = await platform.media.importFile(file);
+        const result = stored ?? (await platform.media.importFile(file));
         const kind = detectMediaKind(file.name) ?? 'image';
         if (kind === 'font') {
           seenFontHashes.add(hash);
@@ -619,7 +622,7 @@ export async function importFiles(
             hash: result.hash,
             size: result.size,
             mime: result.mime,
-            bytes: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+            bytes: bytes?.slice().buffer,
           });
         } else {
           const target = targetFor(i);

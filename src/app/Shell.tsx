@@ -258,19 +258,21 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
           gap: 'var(--space-2)',
         }}
       >
-        <IconButton
-          icon={
-            fullscreen ? (
-              <Minimize size={20} strokeWidth={1.75} />
-            ) : (
-              <Fullscreen size={20} strokeWidth={1.75} />
-            )
-          }
-          label={fullscreen ? en.fullscreen.exit : en.fullscreen.enter}
-          shortcut="F11"
-          tooltipPlacement="bottom"
-          onClick={() => void toggleFullscreen(platform)}
-        />
+        {platform.kind !== 'web' && (
+          <IconButton
+            icon={
+              fullscreen ? (
+                <Minimize size={20} strokeWidth={1.75} />
+              ) : (
+                <Fullscreen size={20} strokeWidth={1.75} />
+              )
+            }
+            label={fullscreen ? en.fullscreen.exit : en.fullscreen.enter}
+            shortcut="F11"
+            tooltipPlacement="bottom"
+            onClick={() => void toggleFullscreen(platform)}
+          />
+        )}
         <IconButton
           icon={<Download size={20} strokeWidth={1.75} />}
           label={en.export.action}

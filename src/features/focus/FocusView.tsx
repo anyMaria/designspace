@@ -10,6 +10,7 @@ import type { Engine } from '@/canvas/Engine';
 import { PdfFocusViewer } from './PdfFocusViewer';
 import { FontFocusViewer } from './FontFocusViewer';
 import { LinkFocusViewer } from './LinkFocusViewer';
+import { ZoomableImage } from './ZoomableImage';
 import { useEscape } from '@/app/useEscape';
 
 /** Full-window overlay for one image (§2.12). Simplifications logged in docs/DECISIONS.md: no
@@ -125,16 +126,12 @@ export function FocusView({ platform, engine }: { platform: Platform; engine: En
       )}
 
       {item.kind === 'image' && item.filePath && (
-        <img
+        <ZoomableImage
+          key={item.id}
           src={platform.media.originalUrl(item.filePath)}
           alt={item.title}
-          style={{
-            maxWidth: '85vw',
-            maxHeight: '80vh',
-            objectFit: 'contain',
-            borderRadius: 'var(--radius-sm)',
-          }}
-          onClick={(e) => e.stopPropagation()}
+          onPrevious={hasPrev ? () => useFocusStore.getState().open(order[index - 1]) : undefined}
+          onNext={hasNext ? () => useFocusStore.getState().open(order[index + 1]) : undefined}
         />
       )}
       {item.kind === 'video' &&
@@ -164,6 +161,7 @@ export function FocusView({ platform, engine }: { platform: Platform; engine: En
             controls
             loop
             autoPlay
+            playsInline
             style={{
               maxWidth: '85vw',
               maxHeight: '80vh',
