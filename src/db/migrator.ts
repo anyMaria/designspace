@@ -4,6 +4,7 @@ import migration002 from './migrations/002_patch1.sql?raw';
 import migration003 from './migrations/003_crop.sql?raw';
 import migration004 from './migrations/004_vocabulary.sql?raw';
 import migration005 from './migrations/005_fonts.sql?raw';
+import migration006 from './migrations/006_sync.sql?raw';
 
 export interface Migration {
   version: number;
@@ -19,6 +20,7 @@ export const migrations: Migration[] = [
   { version: 3, name: 'crop', sql: migration003 },
   { version: 4, name: 'vocabulary', sql: migration004 },
   { version: 5, name: 'fonts', sql: migration005 },
+  { version: 6, name: 'sync', sql: migration006 },
 ];
 
 export const LATEST_SCHEMA_VERSION = Math.max(...migrations.map((m) => m.version));
@@ -26,7 +28,8 @@ export const LATEST_SCHEMA_VERSION = Math.max(...migrations.map((m) => m.version
 /**
  * Splits a `.sql` file into individual statements. Strips `--` line comments and splits on `;`
  * outside single/double-quoted strings. Good enough for our DDL, which never has a literal
- * semicolon inside a string.
+ * semicolon inside a string. A `CREATE TRIGGER` has statements of its own inside `BEGIN … END`, so
+ * it only ends at the semicolon after its closing `END`.
  */
 export function splitStatements(sql: string): string[] {
   let inLineComment = false;
@@ -53,7 +56,7 @@ export function splitStatements(sql: string): string[] {
     if (!inDouble && ch === "'") inSingle = !inSingle;
     else if (!inSingle && ch === '"') inDouble = !inDouble;
 
-    if (!inSingle && !inDouble && ch === ';') {
+    if (!inSingle && !inDouble && ch === ';' && !isOpenTrigger(current)) {
       const trimmed = current.trim();
       if (trimmed) statements.push(trimmed);
       current = '';
@@ -64,6 +67,10 @@ export function splitStatements(sql: string): string[] {
   const trimmed = current.trim();
   if (trimmed) statements.push(trimmed);
   return statements;
+}
+
+function isOpenTrigger(statement: string): boolean {
+  return /^\s*CREATE\s+TRIGGER\b/i.test(statement) && !/;\s*END\s*$/i.test(statement);
 }
 
 async function tableExists(db: Platform['db'], table: string): Promise<boolean> {

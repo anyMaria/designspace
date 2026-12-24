@@ -811,4 +811,7 @@ export const en = {
   patch1: {
     refreshingPreviews: (n: number) => `Refreshing previews for ${n} items…`,
   },
+  sync: {
+    otherVersion: 'Other version',
+  },
 } as const;
