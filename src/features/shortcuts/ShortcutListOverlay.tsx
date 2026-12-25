@@ -18,6 +18,8 @@ const ROWS: ShortcutRow[] = [
   { action: en.shortcuts.redo, keys: ['Ctrl', 'Shift', 'Z'] },
   { action: en.shortcuts.selectTool, keys: ['V'] },
   { action: en.shortcuts.handTool, keys: ['H'] },
+  { action: en.ink.write, keys: ['W'] },
+  { action: `${en.ink.hide} / ${en.ink.show.toLowerCase()}`, keys: ['Shift', 'W'] },
   { action: en.shortcuts.selectAll, keys: ['Ctrl', 'A'] },
   { action: en.shortcuts.moveToTrash, keys: ['Delete'] },
   { action: en.shortcuts.focusView, keys: ['Enter'] },

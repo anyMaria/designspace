@@ -232,3 +232,26 @@ export const snap = {
   maxTargets: 300,
   gapLabelFontSize: 11,
 } as const;
+
+const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
+
+/** Writing on boards and pages (Patch 4 · 4). Widths are in screen pixels at the zoom it is written
+ * at, so a line looks as thick as the one chosen. */
+export const inkStyle = {
+  colors: [
+    colors.text1,
+    colors.accent,
+    colors.danger,
+    colors.blush,
+    colors.sage,
+    colors.sky,
+    colors.lavender,
+    colors.canvas,
+  ].map(hex),
+  widths: { pen: [2.5, 5, 10], highlighter: [12, 22, 36] },
+  highlighterAlpha: 0.4,
+  eraserRadiusPx: 12,
+  /** Points nearer than this on the screen are left out. */
+  nearestPx: 1.5,
+  handlePx: 12,
+} as const;

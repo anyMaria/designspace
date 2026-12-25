@@ -35,6 +35,9 @@ canvas {
   .ds-dock-place--beside {
     left: calc((100% - 320px - var(--space-4)) / 2);
   }
+  .ds-dock-place--beside .ds-ink-bar {
+    max-width: calc(100vw - 380px);
+  }
   .ds-minimap-place {
     display: none;
   }

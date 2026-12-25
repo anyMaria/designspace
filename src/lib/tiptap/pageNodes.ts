@@ -51,6 +51,9 @@ export const ItemLinkNode = Node.create({
   renderText: ({ node }) => String(node.attrs.label),
 });
 
+/** How wide a drawing is in its own units, whatever the screen. */
+export const DRAWING_WIDTH = 720;
+
 /** Something drawn on the page. */
 export const DrawingNode = Node.create({
   name: 'drawing',
@@ -59,7 +62,7 @@ export const DrawingNode = Node.create({
   addAttributes: () => ({
     /** Lines like the ones on boards: see `InkStroke`. */
     strokes: { default: [], rendered: false },
-    height: { default: 320, rendered: false },
+    height: { default: 400, rendered: false },
   }),
   parseHTML: () => [{ tag: 'div[data-drawing]' }],
   renderHTML: () => ['div', { 'data-drawing': '' }],

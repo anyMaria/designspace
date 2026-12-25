@@ -15,6 +15,10 @@ interface LibraryExport {
   frames: DbRow[];
   manualConnections: DbRow[];
   savedFilters: DbRow[];
+  series: DbRow[];
+  seriesParts: DbRow[];
+  notebooks: DbRow[];
+  ink: DbRow[];
 }
 
 async function buildExport(platform: Platform): Promise<LibraryExport> {
@@ -27,6 +31,10 @@ async function buildExport(platform: Platform): Promise<LibraryExport> {
     frames,
     manualConnections,
     savedFilters,
+    series,
+    seriesParts,
+    notebooks,
+    ink,
     metaRows,
   ] = await Promise.all([
     platform.db.select('SELECT * FROM items'),
@@ -37,6 +45,10 @@ async function buildExport(platform: Platform): Promise<LibraryExport> {
     platform.db.select('SELECT * FROM frames'),
     platform.db.select('SELECT * FROM manual_connections'),
     platform.db.select('SELECT * FROM saved_filters'),
+    platform.db.select('SELECT * FROM series'),
+    platform.db.select('SELECT * FROM series_parts'),
+    platform.db.select('SELECT * FROM notebooks'),
+    platform.db.select('SELECT * FROM ink'),
     platform.db.select<DbRow>("SELECT value FROM meta WHERE key = 'schema_version'"),
   ]);
   const schemaVersion = Number(metaRows[0]?.value ?? 0);
@@ -51,6 +63,10 @@ async function buildExport(platform: Platform): Promise<LibraryExport> {
     frames,
     manualConnections,
     savedFilters,
+    series,
+    seriesParts,
+    notebooks,
+    ink,
   };
 }
 

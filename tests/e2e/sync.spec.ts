@@ -1,4 +1,6 @@
 import { devices, expect, test, type Browser, type Page } from '@playwright/test';
+import { newBoard } from './helpers/boards';
+import { inkOn, pointers } from './helpers/ink';
 
 /** The whole way, with Cloudflare's own local server (`pnpm sync:dev`): a browser tab plays the PC
  * (`?sync=dev`), a phone-sized one runs the real web app. */
@@ -106,4 +108,55 @@ test('what is added on one device appears on the other, also after being offline
   await syncUntil(phone, pc, () =>
     expect(pc.getByText('Written on the train')).toBeAttached({ timeout: 1000 }),
   );
+});
+
+test('series, notebook pages and writing arrive on the other device', async ({ browser }) => {
+  const pc = await startPc(browser);
+  await pc.getByRole('button', { name: 'Series', exact: true }).click();
+  const series = pc.getByRole('region', { name: 'Series' });
+  await series.getByRole('button', { name: 'New series' }).click();
+  await series.getByLabel('Name of the series').fill('Hand poses');
+  await series.getByRole('button', { name: 'Create' }).click();
+  await series.locator('input[type=file]').setInputFiles(`${FIXTURES}/red-square.png`);
+  await expect(series.locator('.ds-part')).toHaveCount(1);
+  await series.getByRole('button', { name: 'Close' }).click();
+
+  await pc.getByRole('button', { name: 'Notebook', exact: true }).click();
+  const notebook = pc.getByRole('region', { name: 'Notebook' });
+  await notebook.getByRole('button', { name: 'New notebook' }).last().click();
+  await notebook.getByLabel('Title of the page').fill('Figma basics');
+  await notebook.getByLabel('Title of the page').press('Enter');
+  await pc.keyboard.type('Start with a frame');
+  await pc.waitForTimeout(1500);
+  await notebook.getByRole('button', { name: 'Close' }).click();
+
+  await newBoard(pc, 'Brainstorm');
+  await pc.keyboard.press('w');
+  await (await pointers(pc)).mouse([500, 250], [700, 350]);
+  await expect.poll(() => inkOn(pc)).toBeGreaterThan(0.3);
+  await pc.keyboard.press('Escape');
+  const before = await inkOn(pc);
+
+  const phone = await startPhone(browser, await connectPc(pc));
+  await phone.getByRole('button', { name: 'Notebook' }).tap();
+  await phone.getByRole('button', { name: 'Figma basics' }).tap();
+  await expect(phone.getByLabel('Text of the page')).toContainText('Start with a frame');
+  await phone.getByRole('button', { name: 'Close' }).tap();
+  await phone.getByRole('button', { name: 'Boards' }).tap();
+  await phone.getByRole('button', { name: 'Series' }).tap();
+  await expect(phone.getByRole('button', { name: /Hand poses/ })).toBeVisible();
+  await phone.getByRole('button', { name: 'Close' }).tap();
+
+  // Writing with a finger on the phone, which the PC then shows.
+  await phone.getByRole('button', { name: /Brainstorm/ }).tap();
+  await expect.poll(() => inkOn(phone)).toBeGreaterThan(0);
+  const onPhone = await inkOn(phone);
+  await phone.getByRole('button', { name: 'Write', exact: true }).tap();
+  await (await pointers(phone)).finger([80, 420], [300, 460]);
+  await expect.poll(() => inkOn(phone)).toBeGreaterThan(onPhone * 1.05);
+  await phone.getByRole('button', { name: 'Stop writing' }).tap();
+  await phone.getByRole('button', { name: 'Back' }).tap();
+  await phone.getByRole('button', { name: 'Library', exact: true }).tap();
+  await phone.getByRole('button', { name: 'Settings' }).tap();
+  await syncUntil(phone, pc, async () => expect(await inkOn(pc)).toBeGreaterThan(before * 1.05));
 });

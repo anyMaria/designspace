@@ -9,7 +9,7 @@
 | 1. Quick add, and videos from links | v0.22.0 | Built |
 | 2. Series templates | v0.23.0 | Built |
 | 3. Notebook | v0.24.0 | Built |
-| 4. Writing on boards with Apple Pencil | v0.25.0 | Not started |
+| 4. Writing on boards with Apple Pencil | v0.25.0 | Built |
 
 `docs/PATCH_2_PLAN.md` §2.2–§2.5 (commands, looking at the app, gotchas) still apply.
 
@@ -87,3 +87,27 @@
 3. Click an item you named with `@` on the map. Its Details say **Mentioned in** with the page.
 4. Put the page on a mood board and double-click it.
 5. Open the same page on the phone and add a line. It appears on the PC.
+
+## 4. Writing on boards with Apple Pencil
+
+- **Pen, highlighter, eraser and a loop that chooses writing**, eight colours and three widths. The pen in the dock (`W`), or
+  at the top on the phone, starts and stops it. On a board an Apple Pencil starts writing by itself.
+  `src/features/ink`, `src/lib/ink.ts`, `src/state/inkUiStore.ts`, table `ink`.
+- **One button, the eye beside the pen (`Shift+W`), hides everything that was written and shows it again.** While it is hidden
+  the Pencil is a pointer. Each device remembers its own choice.
+- **Fingers:** once a Pencil was used on a device, fingers only move and zoom the board, and a resting hand does nothing.
+  Without one, one finger writes and two fingers zoom. The mouse writes too, and Space moves the board.
+- Each line is one undo step. The eraser takes whole lines. Chosen writing can be moved, made larger from its corner,
+  recoloured or deleted.
+- Lines are in the board's own units, so they stay where they are when zooming. "Show everything", exports of a whole space and
+  copies of a board include them. Hidden writing isn't exported.
+- **On notebook pages** there is a Drawing block with the same pen, highlighter and eraser. It is as wide as the page on every
+  device.
+
+**Owner checks**
+1. On the iPad, open a mood board and write on it with the Pencil. Rest your hand on the screen while you write, then move the
+   board with a finger.
+2. Tap the eye. The writing is gone, and the Pencil chooses things like a finger. Tap it again.
+3. Choose the loop, draw around a word, and drag it somewhere else. Change its colour.
+4. Look at the same board on the PC and on the phone.
+5. On a notebook page, type `/drawing` and sketch something.

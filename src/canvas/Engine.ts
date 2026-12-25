@@ -221,6 +221,30 @@ const STACK_STEP_WORLD = 8;
 // §2.4 "Hovering (zoom ≥ 60%) plays a muted looping preview" — the plan's own threshold.
 const VIDEO_HOVER_ZOOM_THRESHOLD = 0.6;
 
+export interface MapOverlay {
+  /** In board units; null when there is nothing to see. */
+  bounds: () => Rect | null;
+  /** Draws in board units. */
+  paint: (ctx: CanvasRenderingContext2D) => void;
+}
+
+function withOverlay(
+  cards: HTMLCanvasElement,
+  overlay: MapOverlay,
+  rect: Rect,
+  scale: number,
+): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = cards.width;
+  canvas.height = cards.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return cards;
+  ctx.drawImage(cards, 0, 0);
+  ctx.setTransform(scale, 0, 0, scale, -rect.x * scale, -rect.y * scale);
+  overlay.paint(ctx);
+  return canvas;
+}
+
 /**
  * The framework-agnostic canvas engine — §4.6. Owns the Pixi `Application`, the camera and
  * culling. React mounts it once in `<CanvasView>` and never re-renders per frame; everything
@@ -231,6 +255,7 @@ export class Engine {
 
   private app: Application | null = null;
   private container: HTMLElement | null = null;
+  private overlay: MapOverlay | null = null;
   private world: Container | null = null;
   private itemsLayer: Container | null = null;
   private overlayLayer: Container | null = null; // screen-space: marquee, selection outline, handles
@@ -2103,10 +2128,22 @@ export class Engine {
   }
 
   /** The zoom menu's "Zoom to fit"/"Zoom to selection" (§2.1). */
+  /** What lies over the cards: the writing. It counts for "show everything" and for exports. */
+  setOverlay(overlay: MapOverlay | null): void {
+    this.overlay = overlay;
+  }
+
+  /** The element the map is drawn in. */
+  get element(): HTMLElement | null {
+    return this.container;
+  }
+
   zoomToFit(reduceMotion = false): void {
-    const bounds = unionRects(
-      [...this.cards.values()].map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h })),
-    );
+    const over = this.overlay?.bounds();
+    const bounds = unionRects([
+      ...[...this.cards.values()].map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h })),
+      ...(over ? [over] : []),
+    ]);
     if (bounds) this.flyTo(bounds, reduceMotion);
   }
 
@@ -2267,7 +2304,9 @@ export class Engine {
     const cards = ids
       ? ids.map((id) => this.cards.get(id)).filter((c): c is ItemCard => !!c)
       : [...this.cards.values()];
-    return exportRectForCards(cards);
+    const over = ids ? null : this.overlay?.bounds();
+    const rect = exportRectForCards(cards);
+    return over ? unionRects([over, ...(rect ? [rect] : [])]) : rect;
   }
 
   /** Renders `rect` (world space) to an off-screen canvas at `scale`× — the shared step behind
@@ -2290,12 +2329,13 @@ export class Engine {
       this.itemsLayer.sortChildren();
     }
     try {
-      return this.app.renderer.extract.canvas({
+      const canvas = this.app.renderer.extract.canvas({
         target: this.itemsLayer,
         frame: new Rectangle(rect.x, rect.y, rect.w, rect.h),
         resolution: opts.scale,
         antialias: true,
       }) as HTMLCanvasElement;
+      return this.overlay ? withOverlay(canvas, this.overlay, rect, opts.scale) : canvas;
     } finally {
       if (background) {
         this.itemsLayer.removeChild(background);

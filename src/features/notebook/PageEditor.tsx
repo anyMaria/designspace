@@ -159,7 +159,9 @@ export function PageEditor({
           onKeyDown={(e) => {
             if (e.key !== 'Enter' && e.key !== 'ArrowDown') return;
             e.preventDefault();
-            editor.commands.focus('start');
+            // At once: `commands.focus` waits for a frame, and the first letters would be lost.
+            editor.commands.setTextSelection(0);
+            editor.view.focus();
           }}
         />
         <EditorContent editor={editor} className="ds-page__text" />

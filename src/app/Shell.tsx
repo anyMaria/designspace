@@ -50,6 +50,9 @@ import { DownloadsCard } from '@/features/downloads/DownloadsCard';
 import { QuickAdd } from '@/features/quickAdd/QuickAdd';
 import { setQuickAdd } from '@/features/quickAdd/addData';
 import { SeriesView } from '@/features/series/SeriesView';
+import { usePlaygroundStore } from '@/state/playgroundStore';
+import { useInkUiStore } from '@/state/inkUiStore';
+import { InkBar, InkButtons, useInkBoard } from '@/features/ink/InkControls';
 import { NotebookView } from '@/features/notebook/NotebookView';
 import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
 import { ToastHost } from '@/features/toasts/ToastHost';
@@ -158,6 +161,10 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
 
   useEngineBindings(engine, platform);
   useCanvasShortcuts(engine, platform);
+  useInkBoard(engine, platform);
+  // Writing needs the middle of an empty board, where the hint is.
+  const writing = useInkUiStore((s) => s.tool !== null);
+  const hasInk = usePlaygroundStore((s) => s.ink.size > 0) || writing;
   const { dragOver } = useDropAndPaste(engine, platform);
   useListDragToBoard(engine, platform);
   const { menu: contextMenu, close: closeContextMenu } = useContextMenu(engine);
@@ -214,7 +221,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
                 }
               />
             ) : (
-              <EmptyState title={en.emptyStates.board} />
+              !hasInk && <EmptyState title={en.emptyStates.board} />
             )}
           </div>
         </div>
@@ -343,6 +350,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
         }}
       >
         <SuggestionsTray platform={platform} />
+        <InkBar platform={platform} />
         <Dock>
           <AddMenu platform={platform} engine={engine} />
           <IconButton
@@ -399,6 +407,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
             active={tool === 'hand'}
             onClick={() => setTool('hand')}
           />
+          <InkButtons />
           <DockDivider />
           <ZoomMenu engine={engine} />
         </Dock>

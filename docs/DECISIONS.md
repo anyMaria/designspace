@@ -3271,3 +3271,14 @@ The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
 - **Connections of a page are read from its text** and not stored, so they can't disagree with it.
 - **Card text is cut at 40 lines**, because Pixi draws a card's text as one picture.
 - **TipTap stays at 3.31.3** with the packages that match it. Moving all of it to a newer version is its own change.
+
+## Patch 4 · Part 4: writing with Apple Pencil (v0.25.0)
+
+- **"Disable it easily when I don't need to see it"** is read as one button that hides all writing on this device. The writing
+  itself stays, and other devices keep showing it.
+- **Writing is drawn on its own canvas over the map**, not in Pixi: `perfect-freehand` gives an outline, which Canvas 2D fills
+  as it is. When drawing all of it takes long, a moving map takes the picture of it along and draws it again once it is still.
+- **Writing is always above the cards** and isn't attached to them. Moving a card leaves the writing where it is.
+- **The Pencil starts writing by itself on boards only.** On the Library map it stays a pointer until the pen is chosen.
+- **Not tested with a real Apple Pencil.** Pen, finger and mouse were tested with simulated events in Chromium. Safari's way of
+  telling a Pencil from a finger (`touchType`) was not tried on a device.

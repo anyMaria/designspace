@@ -244,6 +244,17 @@ export function createDuplicateBoardCommand(
         });
       }
 
+      const lines = await platform.db.select<{ id: string }>(
+        'SELECT id FROM ink WHERE board_id = ?',
+        [boardId],
+      );
+      for (const { id } of lines)
+        statements.push({
+          sql: `INSERT INTO ink (id, board_id, tool, color, width, points, created_at)
+                SELECT ?, ?, tool, color, width, points, created_at FROM ink WHERE id = ?`,
+          params: [newId(), copy.id, id],
+        });
+
       if (statements.length > 0) await platform.db.batch(statements);
     },
     undo: async () => {

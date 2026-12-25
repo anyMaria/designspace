@@ -87,6 +87,19 @@
   white-space: nowrap;
   font-weight: 600;
 }
+.ds-m-ink {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  left: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.ds-m-ink > * {
+  pointer-events: auto;
+}
 .ds-m-top {
   flex: none;
   display: flex;

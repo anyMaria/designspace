@@ -12,6 +12,7 @@ import {
   ListTodo,
   ListCollapse,
   Minus,
+  PenLine,
   Quote,
 } from 'lucide-react';
 import { en } from '@/i18n/en';
@@ -105,6 +106,13 @@ export const BLOCKS: Block[] = [
     icon: AtSign,
     onBar: true,
     run: (chain) => chain.insertContent('@'),
+  },
+  {
+    id: 'drawing',
+    label: t.drawing,
+    icon: PenLine,
+    onBar: true,
+    run: (chain) => chain.insertContent([{ type: 'drawing' }, { type: 'paragraph' }]),
   },
   {
     id: 'quote',

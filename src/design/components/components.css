@@ -82,6 +82,7 @@
   box-shadow: var(--shadow-inset);
 }
 .ds-icon-button[aria-pressed='true'],
+.ds-icon-button[aria-pressed='true']:hover:not(:disabled), /* a finger leaves it hovered */
 .ds-icon-button--active {
   background: var(--accent);
   color: var(--on-accent);

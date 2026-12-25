@@ -11,6 +11,7 @@ import {
   pageTextExtensions,
 } from '@/lib/tiptap/pageNodes';
 import { en } from '@/i18n/en';
+import { DrawingView } from './DrawingView';
 import { LibraryItemView } from './LibraryItemView';
 
 /** The list that opens while typing: `/` for blocks, `@` for items and pages. */
@@ -94,7 +95,9 @@ export function editorExtensions(platform: Platform, host: MenuHost) {
       addNodeView: () => ReactNodeViewRenderer(LibraryItemView),
     }),
     ItemLinkNode,
-    DrawingNode,
+    DrawingNode.extend({
+      addNodeView: () => ReactNodeViewRenderer(DrawingView, { stopEvent: () => true }),
+    }),
     Placeholder.configure({
       includeChildren: true,
       placeholder: ({ node }) =>
