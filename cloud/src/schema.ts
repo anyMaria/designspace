@@ -1,8 +1,5 @@
-import type { Env } from './env';
-
-/** Created on the first request after a deploy, so the owner never runs a database command. Only
- * ever add statements at the end; every one must be safe to run again. */
-const STATEMENTS = [
+/** Run whenever the database starts, so the owner never runs a database command. Only ever add statements at the end; every one must be safe to run again. */
+export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS state (
      id INTEGER PRIMARY KEY CHECK (id = 1),
      epoch TEXT, snapshot_key TEXT, snapshot_seq INTEGER NOT NULL DEFAULT 0,
@@ -30,15 +27,3 @@ const STATEMENTS = [
      id TEXT PRIMARY KEY, file_key TEXT, name TEXT, type TEXT, size INTEGER, text TEXT,
      created_at INTEGER NOT NULL, claimed_by TEXT, claimed_at INTEGER)`,
 ];
-
-const ready = new WeakMap<D1Database, Promise<unknown>>();
-
-export function ensureSchema(env: Env): Promise<unknown> {
-  let promise = ready.get(env.DB);
-  if (!promise) {
-    promise = env.DB.batch(STATEMENTS.map((sql) => env.DB.prepare(sql)));
-    promise.catch(() => ready.delete(env.DB));
-    ready.set(env.DB, promise);
-  }
-  return promise;
-}

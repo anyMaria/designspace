@@ -1,5 +1,7 @@
+import type { Database } from './database';
+
 export interface Env {
-  DB: D1Database;
+  DB: Database;
   FILES: R2Bucket;
   ASSETS: Fetcher;
   /** The long key the Windows app makes up; the owner pastes it into Cloudflare as a secret. */
@@ -27,7 +29,7 @@ export const STORAGE = {
 
 /** R2 multipart: every part but the last has the same size, at least 5 MiB. */
 export const PART_SIZE = 8 * 1024 * 1024;
-/** One change-log entry must stay under D1's 2 MB row limit. */
+/** One change-log entry must stay under the 2 MB a database row may have. */
 export const MAX_PUSH_BYTES = 1_500_000;
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;

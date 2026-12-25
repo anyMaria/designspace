@@ -3211,6 +3211,8 @@ The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
   connected their own Cloudflare account, and never in Offline mode. The webview's CSP is unchanged: requests go through Rust.
 - **One log, not a merge on the server.** The Worker orders changes and stores files. All merging is in `src/sync`, which the
   PC and the web app share, so it is tested once and the Worker rarely needs a new version.
+- **The Worker's database is a Durable Object, not D1.** The key Cloudflare makes for deploys from GitHub may not create a D1
+  database, so the owner's first deploy would have stopped with an error. A Durable Object needs no extra permission or id.
 - **HEIC becomes JPEG on the phone.** Windows can't show Apple's format without a paid extension. The JPEG has the full size
   and becomes the "original" in the library. HEIC files that a Shortcut sends are left to a phone, which converts them.
 - **Delete forever is only on the PC,** because it has the originals and a Recycle Bin. So are backups, folder import and

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { createHash, randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import worker from '../src/index';
+import { cleanUp, handle } from '../src/app';
 import type { Env } from '../src/env';
 import { PART_SIZE, STORAGE } from '../src/env';
 import { ORIGIN, SETUP_KEY, startLocalWorker, type LocalWorker } from './localWorker';
@@ -24,13 +24,13 @@ type Caller = (method: string, path: string, options?: CallOptions) => Promise<R
 
 function caller(auth: Record<string, string>): Caller {
   return (method, path, { body, json, headers } = {}) =>
-    worker.fetch(
+    handle(
       new Request(`${ORIGIN}${path}`, {
         method,
         headers: { ...auth, ...headers },
         body: json !== undefined ? JSON.stringify(json) : (body as BodyInit | undefined),
         ...(body !== undefined ? { duplex: 'half' } : {}),
-      } as RequestInit) as unknown as Parameters<typeof worker.fetch>[0],
+      } as RequestInit) as unknown as Parameters<typeof handle>[0],
       env,
     ) as unknown as Promise<Response>;
 }
@@ -105,11 +105,11 @@ describe('devices', () => {
     const wrong = await anyone('POST', '/api/setup', { json: { key: 'not the right key at all' } });
     expect(wrong.status).toBe(403);
     const none = { ...env, SETUP_KEY: undefined };
-    const response = await worker.fetch(
+    const response = await handle(
       new Request(`${ORIGIN}/api/setup`, {
         method: 'POST',
         body: JSON.stringify({ key: '' }),
-      }) as unknown as Parameters<typeof worker.fetch>[0],
+      }) as unknown as Parameters<typeof handle>[0],
       none,
     );
     expect(response.status).toBe(400);
@@ -246,7 +246,7 @@ describe('the change log', () => {
     await phone('POST', '/api/push?epoch=E1&cursor=0', { body: '["a"]' });
     const { cursor } = await pull(pc, 'E1', 0);
     await env.DB.prepare('UPDATE changes SET created_at = 1').run();
-    await worker.scheduled({} as ScheduledController, env);
+    await cleanUp(env, Date.now());
     expect((await pull(pc, 'E1', 0)).changes).toHaveLength(1);
     await put(pc, 's/E1-2', new TextEncoder().encode('newer'));
     await pc('POST', '/api/snapshot', { json: { key: 's/E1-2', epoch: 'E1', seq: cursor } });
@@ -283,7 +283,7 @@ describe('files', () => {
     const bytes = randomBytes(50);
     await put(phone, `o/${sha(bytes)}`, bytes);
     await env.DB.prepare('UPDATE files SET created_at = 1').run();
-    await worker.scheduled({} as ScheduledController, env);
+    await cleanUp(env, Date.now());
     expect(await env.FILES.head(`o/${sha(bytes)}`)).not.toBeNull();
   });
 
@@ -361,7 +361,7 @@ describe('files', () => {
       state: 'ready',
     });
     await env.DB.prepare('UPDATE files SET expires_at = 1 WHERE expires_at IS NOT NULL').run();
-    await worker.scheduled({} as ScheduledController, env);
+    await cleanUp(env, Date.now());
     expect(await env.FILES.head(`o/${hash}`)).toBeNull();
     expect(await env.FILES.head(`l/${hash}`)).not.toBeNull();
   });

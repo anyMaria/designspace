@@ -1,7 +1,7 @@
 {
   // The Cloudflare side of "Phone & iPad" sync (docs/SYNC_PLAN.md): one Worker that serves the web
-  // app and the sync API. The database and the private file bucket have no ids here on purpose:
-  // `wrangler deploy` creates them in the owner's account the first time and keeps using them.
+  // app and the sync API. The database lives inside the Worker (a Durable Object). The
+  // private file bucket is made by the first `wrangler deploy`, which then keeps using it.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "designspace",
   "main": "cloud/src/index.ts",
@@ -14,7 +14,8 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/_media/*", "/_thumb/*"],
   },
-  "d1_databases": [{ "binding": "DB", "database_name": "designspace" }],
+  "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "LibraryStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LibraryStore"] }],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "designspace-files" }],
   // Every hour: expired "Get original" copies, abandoned uploads, old change-log entries.
   "triggers": { "crons": ["17 * * * *"] },

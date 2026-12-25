@@ -18,7 +18,7 @@
 ## 2. The parts
 | Part | Where | What it does |
 |---|---|---|
-| Worker | `cloud/src`, `wrangler.jsonc` | Serves the web app and `/api`. Keeps an ordered log of changes (D1) and files (R2). Knows nothing about items or boards |
+| Worker | `cloud/src`, `wrangler.jsonc` | Serves the web app and `/api`. Keeps an ordered log of changes (SQLite in a Durable Object) and files (R2). Knows nothing about items or boards |
 | Sync engine | `src/sync` | The same TypeScript on every device: reads, merges, sends, moves files |
 | PC side | `src-tauri/src/sync.rs`, `src/platform/tauri/tauriSync.ts` | Rust holds the address and the key, and makes the requests |
 | Web app | `src/web`, `src/platform/web` | SQLite in the browser's private file system, a service worker, the phone's screens. An iPad gets the PC's interface |

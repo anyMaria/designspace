@@ -1,9 +1,13 @@
 import { getPlatformProxy } from 'wrangler';
 import type { SyncRequest, SyncResponse } from '../../src/platform/types';
+import { handle } from '../src/app';
+import { Database } from '../src/database';
 import type { Env } from '../src/env';
-import worker from '../src/index';
+import { SCHEMA } from '../src/schema';
 
-/** The real Worker code against Cloudflare's local D1 and R2 (no network, nothing deployed). */
+/** The real Worker code against Cloudflare's local R2 and SQLite (no network, nothing deployed).
+ * Durable Objects can't be reached from here, so D1, the same SQLite, plays the database;
+ * tests/e2e/sync.spec.ts runs the real one. */
 
 export const ORIGIN = 'https://sync.test';
 export const SETUP_KEY = 'a-setup-key-that-is-long-enough';
@@ -41,19 +45,26 @@ function bufferStreams(files: R2Bucket): R2Bucket {
 }
 
 export async function startLocalWorker(): Promise<LocalWorker> {
-  const proxy = await getPlatformProxy<Env>({
+  const proxy = await getPlatformProxy<Omit<Env, 'DB'> & { DB: D1Database }>({
     configPath: 'cloud/tests/wrangler.test.jsonc',
     persist: false,
   });
+  const d1 = proxy.env.DB;
+  const db = new Database(async (calls) =>
+    (await d1.batch(calls.map(({ sql, params }) => d1.prepare(sql).bind(...params)))).map(
+      (r) => r.results,
+    ),
+  );
+  await db.batch(SCHEMA.map((sql) => db.prepare(sql)));
   const env: Env = {
-    DB: proxy.env.DB,
+    DB: db,
     FILES: bufferStreams(proxy.env.FILES),
     ASSETS: proxy.env.ASSETS,
     SETUP_KEY,
   };
   const call = (path: string, init: RequestInit): Promise<Response> =>
-    worker.fetch(
-      new Request(`${ORIGIN}${path}`, init) as unknown as Parameters<typeof worker.fetch>[0],
+    handle(
+      new Request(`${ORIGIN}${path}`, init) as unknown as Parameters<typeof handle>[0],
       env,
     ) as unknown as Promise<Response>;
   return {
@@ -63,11 +74,6 @@ export async function startLocalWorker(): Promise<LocalWorker> {
     async reset() {
       const list = await env.FILES.list();
       if (list.objects.length > 0) await env.FILES.delete(list.objects.map((o) => o.key));
-      await call('/api/pair', {
-        method: 'POST',
-        headers: { Origin: ORIGIN },
-        body: JSON.stringify({ code: 'x' }),
-      }); // makes the tables
       await env.DB.batch(
         ['files', 'changes', 'requests', 'inbox', 'devices', 'pair_codes'].map((t) =>
           env.DB.prepare(`DELETE FROM ${t}`),
