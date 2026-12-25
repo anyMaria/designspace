@@ -194,7 +194,7 @@ export function placeBatch(
   return rows.map((r) => ({ x: r.x + dx, y: r.y + dy, w: r.w, h: r.h }));
 }
 
-async function findByHash(
+export async function findByHash(
   platform: Platform,
   hash: string,
 ): Promise<{ id: string; deletedAt: string | null } | null> {
@@ -295,16 +295,38 @@ export interface NewFontFamily {
   files: NewFontFile[];
 }
 
+function showPlacement(primary: PlacementTarget, itemId: string, addedAt: string): void {
+  const placement: Placement = {
+    boardId: primary.boardId,
+    itemId,
+    x: primary.rect.x,
+    y: primary.rect.y,
+    w: primary.rect.w,
+    h: primary.rect.h,
+    z: primary.z,
+    frameId: null,
+    cropX: null,
+    cropY: null,
+    parentId: null,
+    addedAt,
+  };
+  // Something that arrived from a phone may belong to a space that isn't open.
+  if (primary.boardId === (useBoardStore.getState().currentBoardId ?? primary.boardId))
+    useLibraryStore.getState().upsertPlacement(placement);
+}
+
 export async function createRow(
   platform: Platform,
-  primary: PlacementTarget,
+  /** Null for what is only on a page of a notebook: it is on no map. */
+  primary: PlacementTarget | null,
   row: NewRow,
   family?: NewFontFamily,
+  notebookId: string | null = null,
 ): Promise<string> {
   const id = newId();
   const now = new Date().toISOString();
   const title = family?.title ?? row.fileName.replace(/\.[^.]+$/, '');
-  const originBoardId = primary.boardOnly ? primary.boardId : null;
+  const originBoardId = primary?.boardOnly ? primary.boardId : null;
   const fontFiles =
     row.kind === 'font'
       ? sortNewFontFiles(
@@ -325,8 +347,8 @@ export async function createRow(
   const statements: DbStatement[] = [
     {
       sql: `INSERT INTO items
-        (id, kind, title, file_path, file_name, file_hash, file_size, mime, status, derived_v, created_at, updated_at, origin_board_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?)`,
+        (id, kind, title, file_path, file_name, file_hash, file_size, mime, status, derived_v, created_at, updated_at, origin_board_id, notebook_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, ?)`,
       params: [
         id,
         row.kind,
@@ -339,9 +361,12 @@ export async function createRow(
         now,
         now,
         originBoardId,
+        notebookId,
       ],
     },
-    {
+  ];
+  if (primary)
+    statements.push({
       sql: `INSERT INTO placements (board_id, item_id, x, y, w, h, z, added_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       params: [
@@ -354,8 +379,7 @@ export async function createRow(
         primary.z,
         now,
       ],
-    },
-  ];
+    });
   if (row.kind === 'font') {
     statements.push({
       sql: 'UPDATE items SET font_family_key = ? WHERE id = ?',
@@ -393,26 +417,11 @@ export async function createRow(
     updatedAt: now,
     deletedAt: null,
     originBoardId,
+    notebookId,
     fontFamilyKey: row.kind === 'font' ? (family?.key ?? null) : null,
   };
-  const placement: Placement = {
-    boardId: primary.boardId,
-    itemId: id,
-    x: primary.rect.x,
-    y: primary.rect.y,
-    w: primary.rect.w,
-    h: primary.rect.h,
-    z: primary.z,
-    frameId: null,
-    cropX: null,
-    cropY: null,
-    parentId: null,
-    addedAt: now,
-  };
   useLibraryStore.getState().upsertItem(item);
-  // Something that arrived from a phone may belong to a space that isn't open.
-  if (primary.boardId === (useBoardStore.getState().currentBoardId ?? primary.boardId))
-    useLibraryStore.getState().upsertPlacement(placement);
+  if (primary) showPlacement(primary, id, now);
   if (row.kind === 'video') {
     getVideoIngestQueue(platform).enqueue([{ itemId: id, relPath: row.relPath, mime: row.mime }]);
   } else if (row.kind === 'pdf') {
@@ -562,7 +571,7 @@ async function addFontsToFamilies(
   }
 }
 
-async function sha256Hex(bytes: Uint8Array): Promise<string> {
+export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, '0'))

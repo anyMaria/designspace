@@ -5,6 +5,7 @@ import {
   Star,
   Shuffle,
   ListVideo,
+  NotebookPen,
   Waypoints,
   MousePointer2,
   Hand,
@@ -49,6 +50,7 @@ import { DownloadsCard } from '@/features/downloads/DownloadsCard';
 import { QuickAdd } from '@/features/quickAdd/QuickAdd';
 import { setQuickAdd } from '@/features/quickAdd/addData';
 import { SeriesView } from '@/features/series/SeriesView';
+import { NotebookView } from '@/features/notebook/NotebookView';
 import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
 import { ToastHost } from '@/features/toasts/ToastHost';
 import { useAddMenuStore } from '@/state/addMenuStore';
@@ -246,6 +248,12 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
             {en.inbox.chip(inboxCount)}
           </button>
         )}
+        <IconButton
+          icon={<NotebookPen size={20} strokeWidth={1.75} />}
+          label={en.notebook.open}
+          tooltipPlacement="bottom"
+          onClick={() => usePlaygroundUiStore.getState().openNotebook()}
+        />
         <IconButton
           icon={<ListVideo size={20} strokeWidth={1.75} />}
           label={en.series.open}
@@ -504,6 +512,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
       <AlignBar engine={engine} platform={platform} />
       <FullscreenExitPill platform={platform} />
       <SeriesView platform={platform} engine={engine} />
+      <NotebookView platform={platform} engine={engine} />
       <ToastHost />
       <QuickAdd platform={platform} engine={engine} libraryBoardId={libraryBoardId} />
       {contextMenu && (

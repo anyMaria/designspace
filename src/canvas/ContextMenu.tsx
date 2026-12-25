@@ -425,6 +425,17 @@ export function ContextMenu({
         );
       },
     },
+    'add-to-page': {
+      id: 'add-to-page',
+      label: en.notebook.addTo,
+      onSelect: () => {
+        onClose();
+        usePlaygroundUiStore.getState().openNotebook(
+          null,
+          selectedItems.map((i) => i.id),
+        );
+      },
+    },
     'link-try-again': {
       id: 'link-try-again',
       label: en.link.tryAgain,

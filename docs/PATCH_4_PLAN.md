@@ -8,7 +8,7 @@
 |---|---|---|
 | 1. Quick add, and videos from links | v0.22.0 | Built |
 | 2. Series templates | v0.23.0 | Built |
-| 3. Notebook | v0.24.0 | Not started |
+| 3. Notebook | v0.24.0 | Built |
 | 4. Writing on boards with Apple Pencil | v0.25.0 | Not started |
 
 `docs/PATCH_2_PLAN.md` §2.2–§2.5 (commands, looking at the app, gotchas) still apply.
@@ -62,3 +62,28 @@
 2. Fill in the key points of a part, set the creator, and add a tag. The tag is on every item.
 3. Close it. The Library map shows one stack with the name of the series. Double-click opens it.
 4. Open Quick add, choose the series under Part of, and add another post. It is part 4.
+
+## 3. Notebook
+
+- **Notebooks and pages**, two levels (the owner's choice). One click: the notebook button at the top left, or the Notebook tab
+  on the phone. `src/features/notebook`, `src/lib/pages.ts`, `src/lib/tiptap/pageNodes.ts`, table `notebooks`.
+- **A page is an item of kind `note` with a `notebook_id`.** Search, syncing, connections, hashtags and board cards work for it
+  without code of their own. Pictures dropped on a page are items with a `notebook_id` too, and are on no map, in no list and
+  not in the Inbox.
+- **Writing:** headings, lists, to-do lists, sections that fold, quotes, code, bold and italic. `/` lists the blocks and `@`
+  names an item or another page. Everything is also a button, for phones and tablets. Links open in the browser.
+- **Pictures, videos and PDFs** are dropped, pasted, chosen from the device, or taken from the library, in three sizes. A tap
+  opens them in Focus view.
+- **Connections appear by themselves:** a page is connected to what it shows or names. An item's Details and other pages list
+  it under **Mentioned in**, and the lines show on a board that has both.
+- **Put on …** places a page as a card on the open space. A double-click opens it in the notebook.
+- **From the map:** right-click → **Add to a page…**
+- A page saves itself. Everything written in one visit is one undo step. A page goes to the Trash with the pictures that are only
+  on it, and Restore brings them back. Removed notebooks are at the bottom of the list.
+
+**Owner checks**
+1. Click the notebook button, make a notebook for a tool you are learning, and write a page. Try `/`, `@` and a to-do list.
+2. Drop a screenshot on the page and change its size. It is not on the Library map.
+3. Click an item you named with `@` on the map. Its Details say **Mentioned in** with the page.
+4. Put the page on a mood board and double-click it.
+5. Open the same page on the phone and add a line. It appears on the PC.

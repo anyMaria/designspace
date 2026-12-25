@@ -979,7 +979,7 @@ dependencies = [
 
 [[package]]
 name = "designspace"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "aes",
  "base64 0.23.1",
@@ -1019,7 +1019,7 @@ dependencies = [
 
 [[package]]
 name = "designspace-core"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "percent-encoding",
  "sha2 0.11.0",

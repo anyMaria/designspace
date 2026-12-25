@@ -12,6 +12,7 @@ import { useEscape } from '@/app/useEscape';
 import { ListTile } from '@/features/list/ListTile';
 import { formatRelative } from '@/lib/relativeDate';
 import { useToastStore } from '@/state/toastStore';
+import { withPageItems } from '@/lib/pages';
 import { deleteForever, listTrashedItems } from './trashActions';
 import { getSync } from '@/sync/appSync';
 import { en } from '@/i18n/en';
@@ -67,7 +68,7 @@ function TrashContent({ platform }: { platform: Platform }) {
 
   async function restore(ids: string[]): Promise<void> {
     const boardId = useBoardStore.getState().currentBoardId;
-    for (const id of ids) {
+    for (const id of withPageItems(ids, items ?? [])) {
       await useHistoryStore.getState().execute(createRestoreItemCommand(platform, id, boardId));
     }
     setSelected(new Set());

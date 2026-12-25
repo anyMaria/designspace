@@ -1,3 +1,4 @@
+import { noteGeometry } from '@/design/tokens';
 import { fontCollectionRows, fontCollectionSize } from '@/lib/fontCollection';
 import type { Platform } from '@/platform/types';
 import type { DbStatement } from '@/platform/types';
@@ -356,9 +357,11 @@ export function createAddToBoardCommand(
   const item = useLibraryStore.getState().items.get(itemId);
   const aspect = item?.width && item?.height ? item.width / item.height : 1;
   const size =
-    aspect >= 1
-      ? { w: PLACEHOLDER_SIZE, h: PLACEHOLDER_SIZE / aspect }
-      : { w: PLACEHOLDER_SIZE * aspect, h: PLACEHOLDER_SIZE };
+    item?.kind === 'note'
+      ? { w: noteGeometry.defaultW, h: noteGeometry.defaultH }
+      : aspect >= 1
+        ? { w: PLACEHOLDER_SIZE, h: PLACEHOLDER_SIZE / aspect }
+        : { w: PLACEHOLDER_SIZE * aspect, h: PLACEHOLDER_SIZE };
   const pos = findFreeSpot(dropPoint, size, isOccupied);
   const placement: Placement = {
     boardId,

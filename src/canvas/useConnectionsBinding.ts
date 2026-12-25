@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine, ShowAllHub } from './Engine';
+import { pageConnections } from '@/lib/pages';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useTermStore } from '@/state/termStore';
 import { useManualConnectionsStore } from '@/state/manualConnectionsStore';
@@ -52,7 +53,11 @@ export function useConnectionsBinding(engine: Engine | null): void {
   }, [engine]);
 
   const index = useMemo(
-    () => buildConnectionIndex(items.values(), itemTerms, terms, connections.values()),
+    () =>
+      buildConnectionIndex(items.values(), itemTerms, terms, [
+        ...connections.values(),
+        ...pageConnections(items.values()),
+      ]),
     [items, itemTerms, terms, connections],
   );
 

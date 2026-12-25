@@ -87,13 +87,20 @@
   white-space: nowrap;
   font-weight: 600;
 }
-.ds-m-search {
+.ds-m-top {
   flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  height: 44px;
   margin: var(--space-3) var(--m-side) var(--space-2);
+}
+.ds-m-search {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 44px;
   padding: 0 var(--space-4);
   border-radius: var(--radius-pill);
   background: var(--surface-1);
@@ -115,6 +122,9 @@
   padding: var(--space-2);
   margin-right: calc(-1 * var(--space-2));
   color: var(--text-2);
+}
+.ds-m-found > * {
+  margin: 0 var(--m-side) var(--space-3);
 }
 .ds-m-chips {
   flex: none;
