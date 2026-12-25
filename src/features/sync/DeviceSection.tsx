@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Platform } from '@/platform';
-import { Button } from '@/design/components';
+import { Button, Tabs } from '@/design/components';
 import { en } from '@/i18n/en';
 import { formatBytes } from '@/lib/formatBytes';
 import { logger } from '@/lib/logger';
@@ -68,6 +68,10 @@ export function DeviceSection({ platform }: { platform: Platform }) {
 function Shortcut({ platform }: { platform: Platform }) {
   const t = en.sync.shortcut;
   const [key, setKey] = useState<string | null>(null);
+  // The buttons of the Shortcuts app are in the language of the device.
+  const [language, setLanguage] = useState<'en' | 'fr'>(() =>
+    navigator.language.startsWith('fr') ? 'fr' : 'en',
+  );
   const [error, setError] = useState<string | null>(null);
 
   async function make(): Promise<void> {
@@ -95,16 +99,23 @@ function Shortcut({ platform }: { platform: Platform }) {
       )}
       {key && (
         <>
-          <ol className="ds-sync__steps">
-            {t.steps.map((step) => (
+          <span className="ds-sync__muted">{t.address}</span>
+          <CopyRow platform={platform} value={`${location.origin}/api/send/${key}?`} />
+          <span className="ds-sync__muted">{t.keyOnce}</span>
+          <Tabs
+            aria-label={t.language}
+            tabs={(['en', 'fr'] as const).map((id) => ({ id, label: t.languages[id] }))}
+            value={language}
+            onChange={setLanguage}
+          />
+          <ol className="ds-sync__steps" lang={language}>
+            {t.steps[language].map((step) => (
               <li key={step}>{step}</li>
             ))}
           </ol>
-          <span className="ds-sync__muted">{t.address}</span>
-          <CopyRow platform={platform} value={`${location.origin}/api/inbox`} />
-          <span className="ds-sync__muted">{t.key}</span>
-          <CopyRow platform={platform} value={`Bearer ${key}`} />
-          <span className="ds-sync__muted">{t.keyOnce}</span>
+          <p className="ds-sync__muted" lang={language}>
+            {t.more[language]}
+          </p>
         </>
       )}
     </div>

@@ -3322,3 +3322,15 @@ The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
   the page, or from the address. Instagram says it only in the title and description of a page, and not always.
 - **YouTube's cookie page** no longer stands in for the video's title: the oEmbed answer is used.
 - **Not tested:** the real Claude app, a real Shortcut, and the real sites (they can't be reached from where this was built).
+
+## A Shortcut that needs no options (v0.27.1)
+
+- **One address instead of method, headers and body.** On the owner's iPad and iPhone the arrow that opens those options of "Get
+  Contents of URL" does nothing. Now the Shortcut opens `/api/send/<key>?` with the shared link behind it: a plain GET, which is
+  what the action does by itself. The link arrives whole, encoded or not, also from inside a sentence.
+- **The key is in the address.** Accepted because it can only add, travels over HTTPS, isn't logged by the Worker and can be signed out
+  in the list of devices. The address does nothing for the key of a PC or a phone.
+- **Only links this way.** A GET can't carry a picture. With the method set to POST the same address takes files too. Shortcuts made
+  with the older steps (`/api/inbox`) keep working.
+- **The steps are in English and French**, with the names of the buttons in that language. They start in the device's language.
+- **Not tested:** the real Shortcuts app.

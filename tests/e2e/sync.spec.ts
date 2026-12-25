@@ -276,3 +276,24 @@ test('Claude writes in a shared notebook and on a shared board, and nowhere else
   await pc.getByRole('menuitem', { name: 'Stop sharing with Claude' }).click();
   await expect.poll(() => claude('list_shared'), { timeout: 15_000 }).toContain('"notebooks": []');
 });
+
+test('a link sent to the address of the Shortcut arrives by itself', async ({ browser }) => {
+  const pc = await startPc(browser);
+  const phone = await startPhone(browser, await connectPc(pc));
+  await phone.getByRole('button', { name: 'Settings' }).tap();
+  await phone.getByRole('button', { name: 'Show me how' }).tap();
+  await phone.getByRole('tab', { name: 'Français' }).tap();
+  await expect(phone.getByText('Entrée du raccourci').first()).toBeVisible();
+  await phone.screenshot({ path: 'test-results/shortcut-steps.png', fullPage: true });
+
+  await expect(pc.getByText('example.com')).toHaveCount(0);
+
+  // What the Shortcuts app does: a plain GET, with the shared link behind the address.
+  const address = (await phone.getByText(/\/api\/send\/[0-9a-f]{64}\?$/).textContent()) ?? '';
+  const sent = await fetch(`${address}https://example.com/poster?size=a3&by=someone`);
+  expect(sent.status).toBe(200);
+
+  await syncUntil(phone, pc, async () => {
+    await expect(pc.getByText('example.com').first()).toBeAttached({ timeout: 2000 });
+  });
+});

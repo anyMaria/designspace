@@ -72,6 +72,10 @@ export async function authenticate(request: Request, env: Env): Promise<Auth> {
       throw new ApiError(403, 'wrong_origin');
   }
 
+  return { device: await deviceWith(env, token), cookie };
+}
+
+export async function deviceWith(env: Env, token: string): Promise<Device> {
   const device = await env.DB.prepare(
     `SELECT id, num, name, kind, last_seen_at, cursor FROM devices
      WHERE token_hash = ? AND revoked_at IS NULL`,
@@ -79,7 +83,7 @@ export async function authenticate(request: Request, env: Env): Promise<Auth> {
     .bind(await sha256(token))
     .first<Device>();
   if (!device) throw new ApiError(401, 'not_paired');
-  return { device, cookie };
+  return device;
 }
 
 /** Notes that a device was here, at most every few minutes (each write counts towards the daily

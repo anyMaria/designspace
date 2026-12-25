@@ -50,7 +50,9 @@
 - No accounts. The PC claims the Worker with a long setup key that the owner stores in Cloudflare as the secret `SETUP_KEY`.
 - A phone joins with a code from the PC: one use, ten minutes, and a limit on wrong attempts.
 - Every device has its own token. Cloudflare stores only its hash. The PC can sign any device out.
-- A Shortcut's key can only add things, and only the owner's devices can read.
+- A Shortcut's key can only add things, and only the owner's devices can read. The key is part of the address that the Shortcut opens
+  (`/api/send/<key>?<link>`), so only that address has to be pasted. The Worker keeps no log of addresses, and the key can be signed
+  out like a device.
 - Claude, once the owner connects it, reads and adds to what is shared with it: `docs/CLAUDE_PLAN.md`.
 - Nothing secret is in this public repository.
 

@@ -4,6 +4,7 @@ import {
   checkSetupKey,
   createPairCode,
   deviceCookie,
+  deviceWith,
   redeemPairCode,
   touch,
 } from './auth';
@@ -27,7 +28,7 @@ import {
   storage,
 } from './files';
 import { ApiError, int, json, optStr, readJson, str } from './http';
-import { addToInbox, claimInbox, finishInbox, inboxFile } from './inbox';
+import { addLink, addToInbox, claimInbox, finishInbox, inboxFile } from './inbox';
 import { getSnapshot, pruneLog, pull, push, requestOriginal, setSnapshot } from './sync';
 
 const UUID = /^[0-9a-f-]{36}$/;
@@ -126,6 +127,15 @@ async function route(request: Request, env: Env, url: URL, now: number): Promise
     return authorize(request, env, url, now);
 
   if (path.startsWith('/.well-known/')) throw new ApiError(404, 'not_found');
+
+  // The Shortcut's address, with its key in it: nothing but the address has to be filled in there.
+  const send = /^\/api\/send\/([0-9a-f]{64})$/.exec(path);
+  if (send && (method === 'GET' || method === 'POST')) {
+    const sender = await deviceWith(env, send[1]);
+    if (sender.kind !== 'shortcut') throw new ApiError(403, 'shortcut_only');
+    await touch(env, sender, now);
+    return addLink(request, env, sender, now);
+  }
 
   const { device, cookie } = await authenticate(request, env);
   if (on === 'POST /api/inbox') {

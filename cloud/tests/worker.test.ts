@@ -424,6 +424,50 @@ describe('the Shortcut inbox', () => {
     });
   });
 
+  it('takes a link behind its own address, with nothing else to fill in', async () => {
+    const pc = await connectPc();
+    const { token } = await data<{ token: string }>(await pc('POST', '/api/shortcut'));
+    const nobody = caller({});
+    const reel = 'https://www.instagram.com/reel/abc/?igsh=1&x=2';
+    const search = 'https://www.pinterest.com/search/pins/?q=swiss%20poster';
+    const cases: [added: string, text: string | null][] = [
+      [reel, reel],
+      [encodeURIComponent(reel), reel],
+      [search, search],
+      [`${reel}\n`, reel],
+      [`${reel}%0Ahttps://b.test/`, reel],
+      [`Regarde ça ${reel} sur Instagram`, reel],
+      [encodeURIComponent(`Regarde ça ${reel} sur Instagram`), reel],
+      ['', null],
+      ['IMG_0381.png', null],
+      ['100%', null],
+    ];
+    for (const [added, text] of cases) {
+      await env.DB.prepare('DELETE FROM inbox').run();
+      const response = await nobody('GET', `/api/send/${token}?${added}`);
+      expect(response.status, added).toBe(text ? 200 : 400);
+      const row = await env.DB.prepare('SELECT text FROM inbox').first<{ text: string }>();
+      expect(row?.text ?? null, added).toBe(text);
+    }
+    // With the method set to POST, pictures come along too.
+    const headers = { 'Content-Type': 'image/png', 'Content-Length': '3' };
+    await nobody('POST', `/api/send/${token}?IMG_0381.png`, { body: 'png', headers });
+    expect(await env.DB.prepare('SELECT type FROM inbox').first()).toEqual({ type: 'image/png' });
+  });
+
+  it('refuses a wrong key, a device that is not a Shortcut, and one that was signed out', async () => {
+    const nobody = caller({});
+    const link = '?https://a.test/';
+    expect((await nobody('GET', `/api/send/${'0'.repeat(64)}${link}`)).status).toBe(401);
+    const setup = await anyone('POST', '/api/setup', { json: { key: SETUP_KEY, name: 'PC' } });
+    const { token: pcKey } = await data<{ token: string }>(setup);
+    expect((await nobody('GET', `/api/send/${pcKey}${link}`)).status).toBe(403);
+    const pc = caller({ Authorization: `Bearer ${pcKey}` });
+    const made = await data<{ id: string; token: string }>(await pc('POST', '/api/shortcut'));
+    await pc('DELETE', `/api/devices/${made.id}`);
+    expect((await nobody('GET', `/api/send/${made.token}${link}`)).status).toBe(401);
+  });
+
   it('is claimed by one device and gone when that device is done', async () => {
     const { token } = await data<{ token: string }>(await phone('POST', '/api/shortcut'));
     const shortcut = caller({ Authorization: `Bearer ${token}` });

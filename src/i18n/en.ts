@@ -1250,19 +1250,40 @@ export const en = {
     wiping: 'Emptying…',
     shortcut: {
       title: 'Share from other apps',
-      text: 'With an Apple Shortcut, “Send to Designspace” appears in the Share menu of Instagram, TikTok, YouTube, Safari, Photos and other apps. What you send waits online. The PC adds it the next time it is open, gets the video, and notes who made it.',
+      text: 'With an Apple Shortcut, “Send to Designspace” appears in the Share menu of Instagram, TikTok, YouTube, Safari and other apps. The links you send wait online. The PC adds them the next time it is open, gets the video, and notes who made it.',
       make: 'Show me how',
-      steps: [
-        'Open the Shortcuts app, tap + and name it “Send to Designspace”.',
-        'Tap the (i) at the bottom and turn on “Show in Share Sheet”.',
-        'Add the action “Get Contents of URL” and paste the address below.',
-        'Open its options. Method: POST. Add a header named Authorization and paste the key below as its value.',
-        'Add another header named X-Link, with “Shortcut Input” as its value. It makes links from Instagram, TikTok and others arrive as they are.',
-        'Request Body: File. For the file, choose “Shortcut Input”.',
-      ],
-      address: 'Address',
-      key: 'Key',
-      keyOnce: 'The key is only shown now. It can add things to your library, nothing else.',
+      address: 'The address to paste',
+      keyOnce:
+        'This address is only shown now, and it is yours alone. It can add things to your library, nothing else. If you leave this page first, press “Show me how” again for a new one.',
+      language: 'Language of the steps',
+      languages: { en: 'English', fr: 'Français' },
+      /** The names of buttons as the Shortcuts app shows them in each language. */
+      steps: {
+        en: [
+          'Tap Copy next to the address above.',
+          'Open the Shortcuts app, tap + and name it “Send to Designspace”.',
+          'Tap the (i) and turn on “Show in Share Sheet”.',
+          'Add the action “Get Contents of URL”.',
+          'In that action, tap the pale blue word “URL” and paste the address. It ends in “?”.',
+          'Leave the cursor right after the “?”. Above the keyboard, tap “Shortcut Input”. Swipe that bar to the left if you don’t see it.',
+          'Close it with the back arrow. It saves by itself.',
+          'In Instagram, open a post: Share → Share to… → Send to Designspace. The first time, tap “Always Allow”.',
+        ],
+        fr: [
+          'Touchez « Copy » à côté de l’adresse ci-dessus.',
+          'Ouvrez l’app Raccourcis, touchez + et nommez-le « Send to Designspace ».',
+          'Touchez le (i) et activez « Dans la feuille de partage ».',
+          'Ajoutez l’action « Obtenir le contenu de l’URL ».',
+          'Dans cette action, touchez le mot « URL » en bleu clair et collez l’adresse. Elle se termine par « ? ».',
+          'Laissez le curseur juste après le « ? ». Au-dessus du clavier, touchez « Entrée du raccourci ». Faites glisser cette barre vers la gauche si vous ne le voyez pas.',
+          'Fermez avec la flèche de retour. Le raccourci s’enregistre tout seul.',
+          'Dans Instagram, ouvrez un post : Partager → Partager sur… → Send to Designspace. La première fois, touchez « Toujours autoriser ».',
+        ],
+      },
+      more: {
+        en: 'You don’t need the blue arrow next to “URL”. This is for links; add photos and videos of your own with + in Designspace. If the arrow opens for you, choose Method: POST and Request Body: File with “Shortcut Input”, and they can be shared too.',
+        fr: 'La flèche bleue à côté de « URL » ne sert à rien ici. Ce raccourci est fait pour les liens ; vos photos et vidéos s’ajoutent avec + dans Designspace. Si la flèche s’ouvre chez vous, choisissez Méthode : POST et Corps de la requête : Fichier avec « Entrée du raccourci », et elles pourront aussi être partagées.',
+      },
     },
     original: {
       get: 'Get original',

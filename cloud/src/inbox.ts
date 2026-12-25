@@ -46,6 +46,46 @@ async function sharedText(request: Request): Promise<string | null> {
   return text.slice(0, 20_000) || null;
 }
 
+/** The link behind the "?" of the Shortcut's address. The Shortcuts app puts it there as it is, with
+ * its own "?" and "&", or encoded, and some apps share a sentence around it. */
+export function linkAfter(address: string): string | null {
+  const at = address.indexOf('?');
+  const raw = at < 0 ? '' : address.slice(at + 1);
+  let link: string | undefined;
+  const start = raw.search(/https?:\/\//i);
+  if (start >= 0) {
+    // A link on its own may hold a %20; in a sentence, a space ends it.
+    link = raw.slice(start).split(start === 0 ? /%0[AD]/i : /%0[AD]|%20|\+/i)[0];
+  } else {
+    try {
+      link = decodeURIComponent(raw).match(ADDRESS)?.[0];
+    } catch {
+      return null;
+    }
+  }
+  return link && link.length < 4000 && URL.canParse(link) ? link : null;
+}
+
+/** GET /api/send/<key>?<link>, or POST with a file as well. */
+export async function addLink(
+  request: Request,
+  env: Env,
+  device: Device,
+  now: number,
+): Promise<Response> {
+  const link = linkAfter(request.url);
+  if (link) return addText(env, link, now);
+  if (request.method === 'POST') return addToInbox(request, env, device, now);
+  throw new ApiError(400, 'no_link');
+}
+
+async function addText(env: Env, text: string, now: number): Promise<Response> {
+  await env.DB.prepare('INSERT INTO inbox (id, text, created_at) VALUES (?, ?, ?)')
+    .bind(crypto.randomUUID(), text, now)
+    .run();
+  return json({ ok: true });
+}
+
 /** POST /api/inbox: a file as the request's body, or JSON { text } with a link or some words. */
 export async function addToInbox(
   request: Request,
@@ -53,23 +93,16 @@ export async function addToInbox(
   device: Device,
   now: number,
 ): Promise<Response> {
-  const id = crypto.randomUUID();
   const type = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
-  const addText = async (text: string): Promise<Response> => {
-    await env.DB.prepare('INSERT INTO inbox (id, text, created_at) VALUES (?, ?, ?)')
-      .bind(id, text, now)
-      .run();
-    return json({ ok: true });
-  };
   if (type === 'application/json') {
     const text = optStr((await readJson(request)).text, 20_000);
     if (!text) throw new ApiError(400, 'empty');
-    return addText(text);
+    return addText(env, text, now);
   }
   if (!/^(image|video|font)\/|^application\/pdf$/.test(type)) {
     const text = await sharedText(request);
     if (!text) throw new ApiError(415, 'bad_type');
-    return addText(text);
+    return addText(env, text, now);
   }
   const size = int(request.headers.get('Content-Length') ?? '', 'bad_size');
   if (size === 0 || !request.body) throw new ApiError(400, 'empty');
@@ -80,6 +113,7 @@ export async function addToInbox(
   } catch {
     name = encodedName;
   }
+  const id = crypto.randomUUID();
   const key = `i/${id}`;
   await reserve(env, { key, size, type, name, purpose: null }, device, now);
   try {
