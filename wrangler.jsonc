@@ -6,6 +6,8 @@
   "name": "designspace",
   "main": "cloud/src/index.ts",
   "compatibility_date": "2026-12-01",
+  // Wrangler builds the web app itself, so nothing has to be typed into Cloudflare's build settings.
+  "build": { "command": "pnpm build:web" },
   "workers_dev": true,
   "preview_urls": false,
   "assets": {
@@ -17,6 +19,8 @@
   "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "LibraryStore" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LibraryStore"] }],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "designspace-files" }],
+  // Cloudflare also builds every pull request. Those test copies get no database and no files.
+  "previews": {},
   // Every hour: expired "Get original" copies, abandoned uploads, old change-log entries.
   "triggers": { "crons": ["17 * * * *"] },
   "observability": { "enabled": false },

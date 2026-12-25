@@ -36,7 +36,7 @@ export default defineConfig({
     },
     {
       // The web app on Cloudflare's local server, for sync.spec.ts.
-      command: 'pnpm build:web && pnpm sync:dev',
+      command: 'pnpm sync:dev',
       url: 'http://localhost:8787',
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
