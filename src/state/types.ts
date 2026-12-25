@@ -61,6 +61,11 @@ export interface Item {
   thumbV?: number;
   color?: string | null;
   originBoardId?: string | null;
+  /** Patch 4 (migration 007): the part of a series this belongs to; and the notebook. A note in a
+   * notebook is a page; anything else in one was put on a page and is in no other place. */
+  partId?: string | null;
+  notebookId?: string | null;
+  pageSort?: number | null;
   /** §2.4/§5.2 video fields (M5). `durationMs` is the whole clip; `posterMs` is the cover-frame
    * timestamp — automatic on import, changeable via "Set cover frame". Optional for the same
    * pre-M5 `Item`-literal reason `body`/`color` above are. */
@@ -208,5 +213,70 @@ export interface ManualConnection {
   fromId: string;
   toId: string;
   label: string | null;
+  createdAt: string;
+}
+
+/** One field that every part of a series has. */
+export interface SeriesField {
+  id: string;
+  name: string;
+}
+
+/** What the parts of a series look like (Patch 4 · 2). */
+export interface SeriesTemplate {
+  id: string;
+  name: string;
+  /** "Part", "Lesson", "Study". */
+  partName: string;
+  /** Whether a part can be ticked off. */
+  canBeDone: boolean;
+  fields: SeriesField[];
+}
+
+export interface Series {
+  id: string;
+  name: string;
+  topic: string;
+  creator: string;
+  /** Its own copy: changing a template never changes a series that was made from it. */
+  template: SeriesTemplate;
+  /** Tags that every part gets. */
+  termIds: string[];
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export interface SeriesPart {
+  id: string;
+  seriesId: string;
+  sort: number;
+  title: string;
+  done: boolean;
+  /** Field id → what the owner wrote there. */
+  notes: Record<string, string>;
+  createdAt: string;
+}
+
+export interface Notebook {
+  id: string;
+  name: string;
+  color: string;
+  sort: number;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export type InkTool = 'pen' | 'highlighter';
+
+/** One line drawn on a board. `points` is x, y, pressure, x, y, pressure… in board units. */
+export interface InkStroke {
+  id: string;
+  boardId: string;
+  tool: InkTool;
+  color: string;
+  width: number;
+  points: number[];
   createdAt: string;
 }

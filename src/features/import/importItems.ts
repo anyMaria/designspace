@@ -6,6 +6,9 @@ import { useImportStore } from '@/state/importStore';
 import { useQuickAddStore } from '@/state/quickAddStore';
 import { useToastStore } from '@/state/toastStore';
 import { useHistoryStore } from '@/commands/history';
+import { createCompositeCommand } from '@/commands/composite';
+import { createAddPartsCommand } from '@/commands/seriesCommands';
+import { nextSpotInOpenSeries, openSeriesId } from '@/features/series/openSeries';
 import { createAddToBoardCommand } from '@/commands/boardCommands';
 import { createAddToLibraryCommand } from '@/commands/boardScopeCommands';
 import { createAddItemsCommand, createRestoreItemCommand } from '@/commands/itemCommands';
@@ -142,7 +145,12 @@ export async function planBatchPlacements(
     onBoard && opts?.background
       ? await fetchPlacementSnapshot(platform, libraryBoardId)
       : currentPlacementSnapshot();
-  const primaryRects = placeBatch(dropPoint, count, currentSnapshot, opts);
+  const primaryRects = placeBatch(
+    (opts?.background ? null : nextSpotInOpenSeries()) ?? dropPoint,
+    count,
+    currentSnapshot,
+    opts,
+  );
   const primaryZStart = nextZ(currentSnapshot);
 
   return {
@@ -421,7 +429,20 @@ export async function finishBatch(platform: Platform, addedIds: string[]): Promi
   useImportStore.getState().finish();
   if (addedIds.length === 0) return;
   useLibraryStore.getState().setSelection(addedIds);
-  await useHistoryStore.getState().execute(createAddItemsCommand(platform, addedIds));
+  const add = createAddItemsCommand(platform, addedIds);
+  const seriesId = openSeriesId();
+  await useHistoryStore.getState().execute(
+    seriesId
+      ? createCompositeCommand(add.label, [
+          add,
+          createAddPartsCommand(
+            platform,
+            seriesId,
+            addedIds.map((id) => [id]),
+          ),
+        ])
+      : add,
+  );
   if (useQuickAddStore.getState().open) return; // it lists what was added
   useToastStore
     .getState()

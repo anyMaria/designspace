@@ -8,13 +8,13 @@ import { createSetItemFieldCommand, createTrashCommand } from '@/commands/itemCo
 import { useHistoryStore } from '@/commands/history';
 import { Button, IconButton, ProgressBar, Thumb, Toggle } from '@/design/components';
 import { SpaceSwitcher } from '@/features/boards/SpaceSwitcher';
-import { ToastHost } from '@/features/toasts/ToastHost';
 import { isTypingTarget } from '@/lib/isTypingTarget';
+import { useLiveSeries } from '@/features/series/useSeries';
 import { useDownloadStore } from '@/state/downloadStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useQuickAddStore } from '@/state/quickAddStore';
 import { en } from '@/i18n/en';
-import { collectClipboard, quickAddData, quickAddNote, setQuickAdd } from './quickAdd';
+import { collectClipboard, quickAddData, quickAddNote, setQuickAdd } from './addData';
 import { useCollect } from './useCollect';
 import './quickAdd.css';
 
@@ -102,7 +102,8 @@ function QuickAddScreen({
   engine: Engine | null;
   libraryBoardId: string;
 }) {
-  const { since, collecting, setCollecting } = useQuickAddStore();
+  const { since, collecting, setCollecting, seriesId } = useQuickAddStore();
+  const allSeries = useLiveSeries();
   const items = useLibraryStore((s) => s.items);
   const [over, setOver] = useState(false);
   const recent = useMemo(
@@ -162,6 +163,23 @@ function QuickAddScreen({
           onClick={() => void setQuickAdd(platform, false)}
         />
       </header>
+      {allSeries.length > 0 && (
+        <label className="ds-quick__bar">
+          <span className="ds-quick__hint">{en.series.addingTo}</span>
+          <select
+            className="ds-field"
+            value={seriesId ?? ''}
+            onChange={(e) => useQuickAddStore.setState({ seriesId: e.target.value || null })}
+          >
+            <option value="">{en.series.noSeries}</option>
+            {allSeries.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className={over ? 'ds-quick__drop ds-quick__drop--over' : 'ds-quick__drop'}>
         <strong>{text.drop}</strong>
         <span className="ds-quick__hint">{collecting ? text.collecting : text.paste}</span>
@@ -180,7 +198,6 @@ function QuickAddScreen({
           <RecentItem key={item.id} platform={platform} item={item} />
         ))}
       </ul>
-      <ToastHost />
     </div>
   );
 }

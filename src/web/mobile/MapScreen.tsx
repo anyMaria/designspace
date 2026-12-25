@@ -7,6 +7,7 @@ import { useConnectionsBinding } from '@/canvas/useConnectionsBinding';
 import { useEngineBindings } from '@/canvas/useEngineBindings';
 import { useManualConnectionsBinding } from '@/canvas/useManualConnectionsBinding';
 import { IconButton } from '@/design/components';
+import { openStack } from '@/features/series/openSeries';
 import { en } from '@/i18n/en';
 import { useBoardStore } from '@/state/boardStore';
 import { useLibraryStore } from '@/state/libraryStore';
@@ -40,7 +41,7 @@ export function MapScreen({
   }, [engine, onReady]);
   useEffect(() => {
     if (!engine) return;
-    return engine.on('dblclick', (id) => id && onOpen(id));
+    return engine.on('dblclick', (id) => id && !openStack(id) && onOpen(id));
   }, [engine, onOpen]);
   useEffect(() => {
     // The cards arrive with the first frame.

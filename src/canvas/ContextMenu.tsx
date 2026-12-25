@@ -47,6 +47,7 @@ import { ALIGN_LABEL, runAlignAction, type AlignAction } from './alignActions';
 import { contextMenuItemIds, type ContextMenuItemId } from './contextMenuItems';
 import type { Item } from '@/state/types';
 import { useEscape } from '@/app/useEscape';
+import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
 import { getFiles, wayToFiles } from '@/features/downloads/getFiles';
 import { canFetchLinks, chooseLinkPicture, tryLinkAgain } from '@/features/import/linkPicture';
 
@@ -413,6 +414,17 @@ export function ContextMenu({
     },
     'link-get-file': { id: 'link-get-file', label: en.downloads.getFile, onSelect: getLinkFiles },
     'link-get-files': { id: 'link-get-files', label: en.downloads.get, onSelect: getLinkFiles },
+    'add-to-series': {
+      id: 'add-to-series',
+      label: en.series.addTo,
+      onSelect: () => {
+        onClose();
+        usePlaygroundUiStore.getState().openSeries(
+          null,
+          selectedItems.map((i) => i.id),
+        );
+      },
+    },
     'link-try-again': {
       id: 'link-try-again',
       label: en.link.tryAgain,

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { SeriesTemplate } from './types';
 import { DEFAULT_PREVIEW_TEXT } from '@/lib/fontPreview';
 
 /** Library settings that live in `meta.settings` (JSON) — §7's "Library settings (vocabulary
@@ -16,6 +17,8 @@ interface SettingsState {
   fontPreviewText: string;
   /** Colours hearted in the Color studio, newest first (Patch 2 · D6). */
   likedColors: string[];
+  /** The owner's own series templates (Patch 4 · 2). */
+  seriesTemplates: SeriesTemplate[];
 }
 
 export const useSettingsStore = create<SettingsState>(() => ({
@@ -24,4 +27,5 @@ export const useSettingsStore = create<SettingsState>(() => ({
   backupExtraDestination: null,
   fontPreviewText: DEFAULT_PREVIEW_TEXT,
   likedColors: [],
+  seriesTemplates: [],
 }));

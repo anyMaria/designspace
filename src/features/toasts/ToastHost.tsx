@@ -26,7 +26,7 @@ export function ToastHost() {
         transform: 'translateX(-50%)',
         width: 'max-content',
         maxWidth: 'calc(100% - 2 * var(--space-3))',
-        zIndex: 3,
+        zIndex: 40, // over every full-window view
         display: 'flex',
         flexDirection: 'column',
         gap: 'var(--space-2)',

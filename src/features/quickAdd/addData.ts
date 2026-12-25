@@ -2,7 +2,10 @@ import type { Platform } from '@/platform/types';
 import { createCreateNoteCommand } from '@/commands/noteCommands';
 import { useHistoryStore } from '@/commands/history';
 import { importFiles, type DropPoint } from '@/features/import/importItems';
+import { readableFiles } from '@/features/import/readableFiles';
 import { importLinks } from '@/features/import/importLink';
+import { createAddPartsCommand } from '@/commands/seriesCommands';
+import { openSeriesId } from '@/features/series/openSeries';
 import { linkKey, linksOnly } from '@/lib/linkKinds';
 import { parseHttpUrl } from '@/lib/urlDetect';
 import { useBoardStore } from '@/state/boardStore';
@@ -21,27 +24,40 @@ export async function setQuickAdd(platform: Platform, open: boolean): Promise<vo
   else useQuickAddStore.getState().setOpen(open);
 }
 
-/** Links the open space doesn't have yet. Copying the same post twice is easy. */
-function newLinks(urls: URL[]): URL[] {
+/** The links the open space doesn't have yet, and the items of the ones it has. Copying the same
+ * post twice is easy. */
+function sortLinks(urls: URL[]): { fresh: URL[]; known: string[] } {
   const { items, placements } = useLibraryStore.getState();
-  const have = new Set<string>();
+  const have = new Map<string, string>();
   for (const item of items.values()) {
     if (item.deletedAt || !placements.has(item.id)) continue;
     for (const address of [item.url, item.sourceUrl]) {
       const url = address ? parseHttpUrl(address) : null;
-      if (url) have.add(linkKey(url));
+      if (url) have.set(linkKey(url), item.id);
     }
   }
-  return urls.filter((url) => !have.has(linkKey(url)));
+  return {
+    fresh: urls.filter((url) => !have.has(linkKey(url))),
+    known: urls.flatMap((url) => have.get(linkKey(url)) ?? []),
+  };
 }
 
 export async function quickAddLinks(platform: Platform, urls: URL[], at: DropPoint): Promise<void> {
-  const fresh = newLinks(urls);
-  if (fresh.length === 0) {
-    useToastStore.getState().show(en.quickAdd.haveIt);
-    return;
-  }
-  await importLinks(platform, fresh, at, useSettingsStore.getState().offlineMode);
+  const { fresh, known } = sortLinks(urls);
+  const seriesId = openSeriesId();
+  const { items } = useLibraryStore.getState();
+  const toSeries = seriesId ? known.filter((id) => !items.get(id)?.partId) : [];
+  if (seriesId && toSeries.length > 0)
+    await useHistoryStore.getState().execute(
+      createAddPartsCommand(
+        platform,
+        seriesId,
+        toSeries.map((id) => [id]),
+      ),
+    );
+  if (fresh.length > 0)
+    await importLinks(platform, fresh, at, useSettingsStore.getState().offlineMode);
+  else if (toSeries.length === 0) useToastStore.getState().show(en.quickAdd.haveIt);
 }
 
 export async function quickAddNote(platform: Platform, text: string, at: DropPoint): Promise<void> {
@@ -67,19 +83,29 @@ async function clipboardImage(platform: Platform): Promise<File | null> {
     : null;
 }
 
-/** What was dropped or pasted. Must be called before anything is awaited: the browser empties a
- * `DataTransfer` after its event. */
-export function quickAddData(platform: Platform, data: DataTransfer, at: DropPoint): void {
+/** What was dropped or pasted: files, links, or a picture. Text goes to `onText`. Must be called
+ * before anything is awaited: the browser empties a `DataTransfer` after its event. */
+export function addDropped(
+  platform: Platform,
+  data: DataTransfer,
+  at: DropPoint,
+  onText?: (text: string) => void,
+): void {
   const files = [...data.files];
   if (files.length > 0) {
-    void importFiles(platform, files, at);
+    void readableFiles(files).then((ready) => importFiles(platform, ready, at));
     return;
   }
   const text = (data.getData('text/uri-list') || data.getData('text/plain')).trim();
   const links = linksOnly(text);
   if (links.length > 0) void quickAddLinks(platform, links, at);
-  else if (text) void quickAddNote(platform, text, at);
+  else if (text) onText?.(text);
   else void clipboardImage(platform).then((image) => image && importFiles(platform, [image], at));
+}
+
+/** In Quick add, text becomes a note. */
+export function quickAddData(platform: Platform, data: DataTransfer, at: DropPoint): void {
+  addDropped(platform, data, at, (text) => void quickAddNote(platform, text, at));
 }
 
 /** Adds what is on the clipboard while collecting: links and pictures only. Any other text, such

@@ -33,6 +33,7 @@ export type ContextMenuItemId =
   | 'link-try-again'
   | 'link-get-file'
   | 'link-get-files'
+  | 'add-to-series'
   | 'description-add'
   | 'description-edit'
   | `note-color-${NoteColor}`
@@ -100,6 +101,7 @@ export function contextMenuItemIds(
     ids.push(...ALIGN_MENU_ACTIONS.map((a): ContextMenuItemId => `align-${a}`));
   if (items.length >= 2) ids.push('tidy-up');
   if (items.length === 1) ids.push('connect-to');
+  if (items.length > 0 && items.every(isMedia)) ids.push('add-to-series');
   if (items.length > 0 && items.every(isMedia)) ids.push('back-to-inbox');
   // One photo with sampled colours: open it in the Color studio (Patch 2 · E7).
   if (items.length === 1 && items[0]?.kind === 'image' && (items[0].palette?.length ?? 0) > 0)

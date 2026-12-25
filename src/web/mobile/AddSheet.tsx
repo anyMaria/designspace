@@ -7,30 +7,15 @@ import { noteGeometry } from '@/design/tokens';
 import { freeCentreFor } from '@/features/import/importItems';
 import { importLink } from '@/features/import/importLink';
 import { importFilesWithPdfChoice } from '@/features/import/importWithPdfChoice';
+import { readableFiles } from '@/features/import/readableFiles';
 import { en } from '@/i18n/en';
 import { useBoardStore } from '@/state/boardStore';
-import { firstUrl, heicToJpeg } from '@/sync/inbox';
-import { isHeic } from '@/sync/files';
-import { logger } from '@/lib/logger';
+import { firstUrl } from '@/sync/inbox';
 import { NameSheet } from './NameSheet';
 import { Sheet } from './Sheet';
 
 const t = en.mobile;
 const FILES = '.pdf,.ttf,.otf,.woff,.woff2,image/*,video/*,application/pdf,font/*';
-
-/** Windows can't show Apple's own picture format. */
-async function readable(files: File[]): Promise<File[]> {
-  const out: File[] = [];
-  for (const file of files) {
-    try {
-      out.push(isHeic(file.name, file.type) ? await heicToJpeg(file) : file);
-    } catch (err) {
-      logger.warn(`Converting ${file.name} failed`, err);
-      out.push(file);
-    }
-  }
-  return out;
-}
 
 /** Everything lands on the space that is open; `middle` is the middle of the screen there. */
 export function AddSheet({
@@ -54,7 +39,7 @@ export function AddSheet({
     const chosen = Array.from(list ?? []);
     if (chosen.length === 0) return;
     onClose();
-    await importFilesWithPdfChoice(platform, await readable(chosen), middle());
+    await importFilesWithPdfChoice(platform, await readableFiles(chosen), middle());
   }
 
   async function addNote(): Promise<void> {

@@ -1,6 +1,7 @@
 import type { Platform } from '@/platform/types';
 import { useBoardStore } from '@/state/boardStore';
 import { useLibraryStore } from '@/state/libraryStore';
+import { loadInk } from '@/state/playgroundStore';
 import { loadPlacementsForBoard } from '@/state/loadLibrary';
 
 /** §2.11 "switch space" — used by the space switcher and the Boards gallery's "Open". Moves
@@ -11,5 +12,5 @@ import { loadPlacementsForBoard } from '@/state/loadLibrary';
 export async function switchSpace(platform: Platform, boardId: string): Promise<void> {
   useBoardStore.getState().setCurrentBoardId(boardId);
   useLibraryStore.getState().clearSelection();
-  await loadPlacementsForBoard(platform, boardId);
+  await Promise.all([loadPlacementsForBoard(platform, boardId), loadInk(platform, boardId)]);
 }

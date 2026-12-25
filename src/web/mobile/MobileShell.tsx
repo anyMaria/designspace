@@ -8,6 +8,7 @@ import { FocusView } from '@/features/focus/FocusView';
 import { ImportProgressCard } from '@/features/import/ImportProgressCard';
 import { PdfPagePicker } from '@/features/pdfPages/PdfPagePicker';
 import { DeviceSection } from '@/features/sync/DeviceSection';
+import { SeriesView } from '@/features/series/SeriesView';
 import { useStorageWarning } from '@/features/sync/useStorageWarning';
 import { ToastHost } from '@/features/toasts/ToastHost';
 import { TriageView } from '@/features/triage/TriageView';
@@ -128,6 +129,7 @@ export function MobileShell({
           onAdd={() => setAdding(true)}
         />
       )}
+      <SeriesView platform={platform} engine={null} />
       {page && !page.deletedAt && (
         <ItemScreen
           key={page.id}

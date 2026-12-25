@@ -4,6 +4,7 @@ import {
   Search,
   Star,
   Shuffle,
+  ListVideo,
   Waypoints,
   MousePointer2,
   Hand,
@@ -46,8 +47,9 @@ import { DropOverlay } from '@/features/import/DropOverlay';
 import { ImportProgressCard } from '@/features/import/ImportProgressCard';
 import { DownloadsCard } from '@/features/downloads/DownloadsCard';
 import { QuickAdd } from '@/features/quickAdd/QuickAdd';
-import { setQuickAdd } from '@/features/quickAdd/quickAdd';
-import { useQuickAddStore } from '@/state/quickAddStore';
+import { setQuickAdd } from '@/features/quickAdd/addData';
+import { SeriesView } from '@/features/series/SeriesView';
+import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
 import { ToastHost } from '@/features/toasts/ToastHost';
 import { useAddMenuStore } from '@/state/addMenuStore';
 import { DetailsPanel } from '@/features/details/DetailsPanel';
@@ -154,7 +156,6 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
 
   useEngineBindings(engine, platform);
   useCanvasShortcuts(engine, platform);
-  const quickAddOpen = useQuickAddStore((s) => s.open);
   const { dragOver } = useDropAndPaste(engine, platform);
   useListDragToBoard(engine, platform);
   const { menu: contextMenu, close: closeContextMenu } = useContextMenu(engine);
@@ -245,6 +246,12 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
             {en.inbox.chip(inboxCount)}
           </button>
         )}
+        <IconButton
+          icon={<ListVideo size={20} strokeWidth={1.75} />}
+          label={en.series.open}
+          tooltipPlacement="bottom"
+          onClick={() => usePlaygroundUiStore.getState().openSeries()}
+        />
         <IconButton
           icon={<Shuffle size={20} strokeWidth={1.75} />}
           label={en.rediscover}
@@ -496,7 +503,8 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
       </div>
       <AlignBar engine={engine} platform={platform} />
       <FullscreenExitPill platform={platform} />
-      {!quickAddOpen && <ToastHost />}
+      <SeriesView platform={platform} engine={engine} />
+      <ToastHost />
       <QuickAdd platform={platform} engine={engine} libraryBoardId={libraryBoardId} />
       {contextMenu && (
         <ContextMenu

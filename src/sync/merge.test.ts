@@ -75,7 +75,16 @@ async function settle(...devices: FakeDevice[]): Promise<void> {
 
 describe('capture', () => {
   it('has the same triggers in the migration as in the schema', () => {
-    expect(readFileSync('src/db/migrations/006_sync.sql', 'utf8')).toContain(triggersSql());
+    const shipped = readFileSync('src/db/migrations/006_sync.sql', 'utf8');
+    const newest = readFileSync('src/db/migrations/007_playground.sql', 'utf8');
+    for (const trigger of triggersSql().split('\n\n')) {
+      const name = trigger.split(' ')[2];
+      if (newest.includes(`CREATE TRIGGER ${name} `)) expect(newest).toContain(trigger);
+      else expect(shipped).toContain(trigger);
+      // One that changed is taken away first.
+      if (newest.includes(`CREATE TRIGGER ${name} `) && shipped.includes(`${name} `))
+        expect(newest).toContain(`DROP TRIGGER ${name};`);
+    }
   });
 
   it('notes nothing until sync is on', async () => {

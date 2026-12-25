@@ -6,6 +6,7 @@ import {
   LayoutGrid,
   Images,
   Link2,
+  ListVideo,
   Pencil,
   Play,
   Star,
@@ -29,6 +30,7 @@ import { kindLabelOf } from '@/lib/kindMeta';
 import { useFocusStore } from '@/state/focusStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useManualConnectionsStore } from '@/state/manualConnectionsStore';
+import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
 import { useToastStore } from '@/state/toastStore';
 import type { Item } from '@/state/types';
 import { BoardSheet } from './BoardSheet';
@@ -185,6 +187,15 @@ export function ItemScreen({
             <button type="button" onClick={() => void addToLibrary()}>
               <Images aria-hidden />
               {en.boards.addToLibrary}
+            </button>
+          )}
+          {!isNote && item.kind !== 'swatch' && !item.partId && (
+            <button
+              type="button"
+              onClick={() => usePlaygroundUiStore.getState().openSeries(null, [item.id])}
+            >
+              <ListVideo aria-hidden />
+              {en.series.addTo}
             </button>
           )}
           <button type="button" onClick={() => void trash()}>

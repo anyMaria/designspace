@@ -19,6 +19,7 @@ import {
   createSetItemTypeCommand,
 } from '@/commands/itemTermCommands';
 import { createRemoveConnectionCommand } from '@/commands/connectionCommands';
+import { PartField } from '@/features/series/PartField';
 import { FontCardSection } from './FontCardSection';
 import { isFontCollection } from '@/lib/fontFamily';
 import { openFromPhoto } from '@/features/colorStudio/openStudio';
@@ -188,6 +189,8 @@ export function DetailsPanel({
         defaultValue={item.title}
         onBlur={(e) => setField('title', e.target.value)}
       />
+
+      <PartField item={item} />
 
       {item.kind === 'font' && !isFontCollection(item) && (
         <FontCardSection platform={platform} item={item} />

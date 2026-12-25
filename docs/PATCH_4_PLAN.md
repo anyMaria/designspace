@@ -7,7 +7,7 @@
 | Part | Version | Status |
 |---|---|---|
 | 1. Quick add, and videos from links | v0.22.0 | Built |
-| 2. Series templates | v0.23.0 | Not started |
+| 2. Series templates | v0.23.0 | Built |
 | 3. Notebook | v0.24.0 | Not started |
 | 4. Writing on boards with Apple Pencil | v0.25.0 | Not started |
 
@@ -39,3 +39,26 @@
 2. Turn on Collect while I copy and copy three links. All three appear.
 3. Settings → Content & network → sign in to MyJDownloader with JDownloader running. Paste a reel and wait for the video.
 4. Go back to the full app. The window has its old size.
+
+## 2. Series templates
+
+- A **series** has a name, a creator, a topic, tags, and **parts** in order. Each part has its files or links, a title, and the
+  fields of the series' template. `src/features/series`, `src/commands/seriesCommands.ts`, tables `series` and `series_parts`,
+  `items.part_id`.
+- Three templates come with the app: Educational series, Tutorial course (parts can be ticked off) and Style study. A series
+  has its own copy of its template, so its fields can change without touching other series, and it can be saved as a new
+  template.
+- **What is added while a series is open becomes its next part**, one undo step for all of it: files, links, pasted pictures.
+  Quick add has the same with **Part of**. A link that is in the library already joins the series.
+- The creator and the tags of a series are given to every item, also to the ones added later.
+- **On the Library map a series is one stack** (its first item with the others behind it). A click chooses all of it, a
+  double-click opens it, and dragging moves all of it. On a board the parts stay apart and show their number; **Line up**
+  puts them in one row.
+- Removing a part or a series never removes its items. A removed series can be restored from the list.
+- The same screen is used on the PC, the iPad and the phone (Boards → Series).
+
+**Owner checks**
+1. Top left → Series → New series → Educational series. Paste three Instagram links. They are parts 1, 2 and 3.
+2. Fill in the key points of a part, set the creator, and add a tag. The tag is on every item.
+3. Close it. The Library map shows one stack with the name of the series. Double-click opens it.
+4. Open Quick add, choose the series under Part of, and add another post. It is part 4.

@@ -40,7 +40,8 @@ async function takeOver(
     {
       // An address says little: without a page title the file keeps its own name.
       sql: `UPDATE items SET title = CASE WHEN ?2 = '' THEN title ELSE ?2 END, source_url = ?3,
-              why = ?4, artist = ?5, favorite = ?6, sorted_at = ?7, updated_at = ?8 WHERE id = ?1`,
+              why = ?4, artist = ?5, favorite = ?6, sorted_at = ?7, updated_at = ?8, part_id = ?9
+            WHERE id = ?1`,
       params: [
         id,
         link.linkMeta?.title ? titleOf(link, i, ids.length) : '',
@@ -50,6 +51,7 @@ async function takeOver(
         link.favorite ? 1 : 0,
         link.sortedAt,
         new Date().toISOString(),
+        link.partId ?? null,
       ],
     },
     {

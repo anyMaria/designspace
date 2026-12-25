@@ -1,4 +1,5 @@
 import type { DbRow, Platform } from '@/platform/types';
+import type { SeriesTemplate } from './types';
 import { useSettingsStore } from './settingsStore';
 import { DEFAULT_PREVIEW_TEXT } from '@/lib/fontPreview';
 
@@ -10,6 +11,7 @@ interface LibrarySettingsJson {
   backupExtraDestination?: string | null;
   fontPreviewText?: string;
   likedColors?: string[];
+  seriesTemplates?: SeriesTemplate[];
 }
 
 async function readSettingsJson(platform: Platform): Promise<LibrarySettingsJson> {
@@ -32,6 +34,7 @@ export async function loadSettings(platform: Platform): Promise<void> {
     backupExtraDestination: parsed.backupExtraDestination ?? null,
     fontPreviewText: parsed.fontPreviewText?.trim() || DEFAULT_PREVIEW_TEXT,
     likedColors: cleanLikedColors(parsed.likedColors ?? []),
+    seriesTemplates: parsed.seriesTemplates ?? [],
   });
 }
 
@@ -115,4 +118,17 @@ export async function setBackupExtraDestination(
     [JSON.stringify(parsed)],
   );
   useSettingsStore.setState({ backupExtraDestination: value });
+}
+
+/** Patch 4 · 2: the owner's own templates, on every device. */
+export async function setSeriesTemplates(
+  platform: Platform,
+  seriesTemplates: SeriesTemplate[],
+): Promise<void> {
+  const parsed = { ...(await readSettingsJson(platform)), seriesTemplates };
+  await platform.db.execute(
+    "INSERT INTO meta (key, value) VALUES ('settings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    [JSON.stringify(parsed)],
+  );
+  useSettingsStore.setState({ seriesTemplates });
 }

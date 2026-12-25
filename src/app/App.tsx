@@ -6,6 +6,7 @@ import { seedDemoLibrary } from '@/platform/seed/demo';
 import { mergeFontFamilies } from '@/db/repairs/mergeFontFamilies';
 import { loadVocabulary } from '@/state/loadVocabulary';
 import { seedVocabulary } from '@/state/vocabularySeed';
+import { loadInk, loadPlayground } from '@/state/playgroundStore';
 import { loadManualConnections } from '@/state/loadManualConnections';
 import { loadBoards } from '@/state/loadBoards';
 import { useBoardStore } from '@/state/boardStore';
@@ -115,6 +116,8 @@ export function App() {
             loadLibraryItems(platform, libraryBoardId),
             loadVocabulary(platform),
             loadManualConnections(platform),
+            loadPlayground(platform),
+            loadInk(platform, libraryBoardId),
             loadBoards(platform),
             loadSettings(platform),
           ]);
@@ -140,6 +143,8 @@ export function App() {
           loadLibraryItems(platform, libraryBoardId),
           loadVocabulary(platform),
           loadManualConnections(platform),
+          loadPlayground(platform),
+          loadInk(platform, libraryBoardId),
           loadBoards(platform),
           loadSettings(platform),
         ]);

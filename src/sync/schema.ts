@@ -36,6 +36,48 @@ export const SYNC_TABLES: SyncTable[] = [
     parents: [],
   },
   {
+    name: 'series',
+    key: ['id'],
+    fixed: ['created_at'],
+    fields: {
+      name: ['name'],
+      topic: ['topic'],
+      creator: ['creator'],
+      template: ['template'],
+      term_ids: ['term_ids'],
+      updated_at: ['updated_at'],
+      deleted_at: ['deleted_at'],
+    },
+    parents: [],
+  },
+  {
+    name: 'series_parts',
+    key: ['id'],
+    fixed: ['series_id', 'created_at'],
+    fields: { sort: ['sort'], title: ['title'], done: ['done'], notes: ['notes'] },
+    parents: [{ column: 'series_id', table: 'series', whenMissing: 'skip' }],
+  },
+  {
+    name: 'notebooks',
+    key: ['id'],
+    fixed: ['created_at'],
+    fields: {
+      name: ['name'],
+      color: ['color'],
+      sort: ['sort'],
+      updated_at: ['updated_at'],
+      deleted_at: ['deleted_at'],
+    },
+    parents: [],
+  },
+  {
+    name: 'ink',
+    key: ['id'],
+    fixed: ['board_id', 'created_at'],
+    fields: { stroke: ['tool', 'color', 'width', 'points'] },
+    parents: [{ column: 'board_id', table: 'boards', whenMissing: 'skip' }],
+  },
+  {
     name: 'items',
     key: ['id'],
     fixed: ['kind', 'created_at'],
@@ -65,8 +107,15 @@ export const SYNC_TABLES: SyncTable[] = [
       pdf: ['page_count', 'cover_page'],
       thumb_v: ['thumb_v'],
       cloud_skip: ['cloud_skip'],
+      part_id: ['part_id'],
+      notebook_id: ['notebook_id'],
+      page_sort: ['page_sort'],
     },
-    parents: [{ column: 'origin_board_id', table: 'boards', whenMissing: 'null' }],
+    parents: [
+      { column: 'origin_board_id', table: 'boards', whenMissing: 'null' },
+      { column: 'part_id', table: 'series_parts', whenMissing: 'null' },
+      { column: 'notebook_id', table: 'notebooks', whenMissing: 'null' },
+    ],
   },
   {
     name: 'terms',
@@ -148,7 +197,7 @@ export const TABLE_BY_NAME = new Map(SYNC_TABLES.map((t) => [t.name, t]));
 /** The part of `meta.settings` that belongs to the library, not to one computer. Synced as if it
  * were a table: key = the setting's name, one field called `value`. */
 export const SETTINGS_TABLE = 'settings';
-export const SHARED_SETTINGS = ['likedColors', 'fontPreviewText', 'snapping'];
+export const SHARED_SETTINGS = ['likedColors', 'fontPreviewText', 'snapping', 'seriesTemplates'];
 
 /** The pseudo-field that says whether the row itself exists. */
 export const ROW = '*';
@@ -223,7 +272,7 @@ ${changes.join(' UNION ALL\n')}
 END;`;
 }
 
-/** The change-capture triggers, as they appear in migration 006 (a test compares the two). */
+/** The change-capture triggers, as they appear in the newest migration that has them (a test compares the two). */
 export function triggersSql(): string {
   return [
     ...SYNC_TABLES.flatMap((t) => [

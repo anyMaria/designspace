@@ -3251,3 +3251,13 @@ The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
 - **A post that answers with a sign-in page** keeps its own address and title instead of the sign-in page's.
 - **Downloads go on after a restart:** `link_meta.files = 'wanted'` marks the link; the job's id is the link's.
 - **Not tested with a real JDownloader or real Instagram links.** The protocol is checked against `myjdapi`'s values.
+
+## Patch 4 · Part 2: series templates (v0.23.0)
+
+- **One migration (007) holds the tables of parts 2, 3 and 4**, so there is one update of the database and of syncing.
+- **After an update a device reads everything from Cloudflare once more** (`SyncEngine.readAgainAfterUpdate`). A device on
+  the old version skips tables and fields it doesn't know and moves on; without this it would never see them.
+- **A series keeps its own copy of its template**, with the text of a part stored by field id. Removing a field hides its
+  text, and undo shows it again.
+- **Stacks are only on the Library map.** On a board the parts are what the owner is working with, so they stay apart.
+- **File names that differ only in capitals and extension** (`QuickAdd.tsx`, `quickAdd.ts`) break the build on Windows.

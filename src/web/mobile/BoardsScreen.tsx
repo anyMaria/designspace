@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Map as MapIcon, Plus } from 'lucide-react';
+import { ListVideo, Map as MapIcon, Plus } from 'lucide-react';
 import type { Platform } from '@/platform';
 import { createCreateBoardCommand } from '@/commands/boardCommands';
 import { useHistoryStore } from '@/commands/history';
@@ -7,6 +7,7 @@ import { Button, Thumb } from '@/design/components';
 import { loadBoardSummaries, type BoardSummary } from '@/features/boards/boardSummaries';
 import { en } from '@/i18n/en';
 import { useLibraryStore } from '@/state/libraryStore';
+import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
 import { NameSheet } from './NameSheet';
 import { useBoards } from './useBoards';
 
@@ -70,6 +71,13 @@ export function BoardsScreen({
     <section className="ds-m-screen" aria-label={t.boards}>
       <header className="ds-m-head">
         <h1 className="font-display">{t.boards}</h1>
+        <Button
+          variant="secondary"
+          icon={<ListVideo size={16} />}
+          onClick={() => usePlaygroundUiStore.getState().openSeries()}
+        >
+          {en.series.open}
+        </Button>
         <Button variant="secondary" icon={<Plus size={16} />} onClick={() => setNaming(true)}>
           {t.newBoard}
         </Button>
