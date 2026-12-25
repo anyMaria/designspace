@@ -3202,3 +3202,26 @@ All twelve tasks (A1–A12) landed, one commit each. Deviations and notes:
 - **Putting the AI back** means reverting the A6 commit.
 - **Snapping setting:** moved to the library settings (`meta.settings`, key `snapping`, default on) as the owner asked; it
   replaces the old `aiEnabled` key. Settings → Canvas writes it at once.
+
+## Phone and iPad sync (v0.20.0)
+
+The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
+
+- **Network rule changed.** The owner asked for sync, so `CLAUDE.md` now allows background network for it, only after they
+  connected their own Cloudflare account, and never in Offline mode. The webview's CSP is unchanged: requests go through Rust.
+- **One log, not a merge on the server.** The Worker orders changes and stores files. All merging is in `src/sync`, which the
+  PC and the web app share, so it is tested once and the Worker rarely needs a new version.
+- **HEIC becomes JPEG on the phone.** Windows can't show Apple's format without a paid extension. The JPEG has the full size
+  and becomes the "original" in the library. HEIC files that a Shortcut sends are left to a phone, which converts them.
+- **Delete forever is only on the PC,** because it has the originals and a Recycle Bin. So are backups, folder import and
+  fetching a link's picture; a link added on a phone gets its title and picture when the PC is on.
+- **Videos the PC can't play** (HEVC) play as their lighter copy in Focus view. Videos the PC can't convert go up as they are
+  when they are under 50 MB.
+- **The phone has its own screens, the iPad the PC's.** The border is 700 px on the short side. On an iPad held upright the
+  minimap is hidden and the dock moves beside the panel.
+- **Touch is translated, not rewritten.** `touchInput.ts` stops touches before the map's mouse logic and passes on what they
+  mean. Only selected cards and handles can be dragged, so moving around never moves a card by accident.
+- **A new web version** is fetched in the background and shows the next time the app opens.
+- **Previews that arrive after their item** get a new URL (`thumbVersion`), because the first request has already failed.
+- `?sync=dev` lets the browser build play the PC for tests (`devSync.ts`). The desktop app never uses it.
+- `@noble/hashes` is pinned: it hashes files piece by piece in the web app, where `crypto.subtle` needs the whole file.
