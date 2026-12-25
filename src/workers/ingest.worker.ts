@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import { extractPalette, weightedColorFamilies } from '@/lib/color';
 import { computePHash } from '@/lib/phash';
+import { encodeCanvas } from '@/lib/encodeImage';
 import { fitLongSide } from '@/lib/geometry';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -46,8 +47,7 @@ async function drawnBitmap(bitmap: ImageBitmap, longSide: number): Promise<Array
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('OffscreenCanvas 2D context unavailable');
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const blob = await canvas.convertToBlob({ type: 'image/webp', quality: WEBP_QUALITY });
-  return blob.arrayBuffer();
+  return (await encodeCanvas(canvas, WEBP_QUALITY)).arrayBuffer();
 }
 
 function sampleRgba(bitmap: ImageBitmap, size: number): Uint8ClampedArray {

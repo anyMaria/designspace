@@ -88,6 +88,7 @@ import {
 } from '@/design/components';
 import { useEscape } from '@/app/useEscape';
 import { en } from '@/i18n/en';
+import { useStorageWarning } from '@/features/sync/useStorageWarning';
 import { SettingsDialog } from '@/features/settings/SettingsDialog';
 
 export interface ShellProps {
@@ -101,6 +102,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
   useGlobalShortcuts(platform);
   useUndoRedoShortcuts();
   useSoftLimitNotice();
+  useStorageWarning();
   const tool = useUiStore((s) => s.tool);
   const setTool = useUiStore((s) => s.setTool);
   const wheelMode = useUiStore((s) => s.wheelMode);
@@ -256,19 +258,21 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
           gap: 'var(--space-2)',
         }}
       >
-        <IconButton
-          icon={
-            fullscreen ? (
-              <Minimize size={20} strokeWidth={1.75} />
-            ) : (
-              <Fullscreen size={20} strokeWidth={1.75} />
-            )
-          }
-          label={fullscreen ? en.fullscreen.exit : en.fullscreen.enter}
-          shortcut="F11"
-          tooltipPlacement="bottom"
-          onClick={() => void toggleFullscreen(platform)}
-        />
+        {platform.kind !== 'web' && (
+          <IconButton
+            icon={
+              fullscreen ? (
+                <Minimize size={20} strokeWidth={1.75} />
+              ) : (
+                <Fullscreen size={20} strokeWidth={1.75} />
+              )
+            }
+            label={fullscreen ? en.fullscreen.exit : en.fullscreen.enter}
+            shortcut="F11"
+            tooltipPlacement="bottom"
+            onClick={() => void toggleFullscreen(platform)}
+          />
+        )}
         <IconButton
           icon={<Download size={20} strokeWidth={1.75} />}
           label={en.export.action}
@@ -295,10 +299,10 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
       {/* Bottom-center dock (and, above it while a board with a source filter is open, the
           suggestions tray — §2.11) — §2.1 */}
       <div
+        className={panelOpen ? 'ds-dock-place ds-dock-place--beside' : 'ds-dock-place'}
         style={{
           position: 'absolute',
           bottom: 'var(--space-4)',
-          left: '50%',
           zIndex: 1,
           transform: 'translateX(-50%)',
           display: 'flex',
@@ -372,6 +376,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
       {/* Bottom-left: minimap — §2.1 */}
       {minimapOpen && engine && (
         <Panel
+          className="ds-minimap-place"
           style={{
             position: 'absolute',
             bottom: 'var(--space-4)',

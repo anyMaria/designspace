@@ -27,10 +27,19 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'pnpm build && pnpm preview --port 4173',
-    url: 'http://localhost:4173',
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: 'pnpm build && pnpm preview --port 4173',
+      url: 'http://localhost:4173',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      // The web app on Cloudflare's local server, for sync.spec.ts.
+      command: 'pnpm build:web && pnpm sync:dev',
+      url: 'http://localhost:8787',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+  ],
 });

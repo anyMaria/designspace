@@ -13,11 +13,22 @@ import { loadLibraryStats, type LibraryStats } from './libraryStats';
 import { LibrarySection } from './LibrarySection';
 import { CanvasSection } from './CanvasSection';
 import { VocabularySection } from './VocabularySection';
+import { SyncSection } from '@/features/sync/SyncSection';
 import { ContentNetworkSection } from './ContentNetworkSection';
 
-type Section = 'library' | 'canvas' | 'contentNetwork' | 'vocabularies' | 'about';
+type Section = 'library' | 'canvas' | 'contentNetwork' | 'sync' | 'vocabularies' | 'about';
 
-const SECTIONS: Section[] = ['library', 'canvas', 'contentNetwork', 'vocabularies', 'about'];
+const SECTIONS: Section[] = [
+  'library',
+  'canvas',
+  'contentNetwork',
+  'sync',
+  'vocabularies',
+  'about',
+];
+
+/** The phone or iPad has no library folder, backups or link fetching: that is the PC's work. */
+const WEB_SECTIONS: Section[] = ['sync', 'canvas', 'vocabularies', 'about'];
 
 export interface SettingsDialogProps {
   platform: Platform;
@@ -27,7 +38,9 @@ export interface SettingsDialogProps {
 
 /** Settings shell (§2.14): Library, Canvas, Content & network, Vocabularies and About. */
 export function SettingsDialog({ platform, library, onClose }: SettingsDialogProps) {
-  const [section, setSection] = useState<Section>('canvas');
+  const isWeb = platform.kind === 'web';
+  const [section, setSection] = useState<Section>(isWeb ? 'sync' : 'canvas');
+  const sections = isWeb ? WEB_SECTIONS : SECTIONS;
 
   return (
     <Dialog title={en.settings.title} onClose={onClose} className="ds-dialog--settings">
@@ -42,22 +55,24 @@ export function SettingsDialog({ platform, library, onClose }: SettingsDialogPro
             overflowY: 'auto',
           }}
         >
-          {SECTIONS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              className="ds-menu__item"
-              aria-current={section === id}
-              style={
-                section === id
-                  ? { background: 'var(--surface-2)', color: 'var(--text-1)' }
-                  : undefined
-              }
-              onClick={() => setSection(id)}
-            >
-              {en.settings.nav[id]}
-            </button>
-          ))}
+          {sections
+            .filter((id) => id !== 'sync' || platform.sync)
+            .map((id) => (
+              <button
+                key={id}
+                type="button"
+                className="ds-menu__item"
+                aria-current={section === id}
+                style={
+                  section === id
+                    ? { background: 'var(--surface-2)', color: 'var(--text-1)' }
+                    : undefined
+                }
+                onClick={() => setSection(id)}
+              >
+                {en.settings.nav[id]}
+              </button>
+            ))}
         </nav>
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: 'var(--space-2)' }}>
           {section === 'about' ? (
@@ -66,6 +81,8 @@ export function SettingsDialog({ platform, library, onClose }: SettingsDialogPro
             <LibrarySection platform={platform} library={library} />
           ) : section === 'canvas' ? (
             <CanvasSection platform={platform} />
+          ) : section === 'sync' ? (
+            <SyncSection platform={platform} />
           ) : section === 'vocabularies' ? (
             <VocabularySection platform={platform} />
           ) : (
@@ -111,7 +128,7 @@ function AboutSection({ platform, library }: { platform: Platform; library: Libr
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
       <Row label={en.settings.about.version} value={__APP_VERSION__} />
       <Row label="Library" value={`${library.name} (${platform.kind})`} />
-      <Row label="Path" value={library.path} />
+      {platform.kind !== 'web' && <Row label="Path" value={library.path} />}
       {stats && (
         <>
           <Row

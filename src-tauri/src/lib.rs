@@ -1,4 +1,5 @@
 mod app_info;
+mod background;
 mod backups;
 mod db;
 mod dialogs;
@@ -10,13 +11,16 @@ mod media;
 mod media_protocol;
 mod net;
 mod state;
+mod sync;
 
 use state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            background::show_window(app)
+        }))
         .plugin(tauri_plugin_log::Builder::default().build())
         .plugin(
             tauri_plugin_window_state::Builder::default()
@@ -31,6 +35,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(AppState::default())
+        .manage(background::KeepRunning::default())
+        .on_window_event(background::on_window_event)
         .invoke_handler(tauri::generate_handler![
             library::library_create,
             library::library_open,
@@ -66,6 +72,15 @@ pub fn run() {
             machine_settings::machine_settings_write,
             net::net_link_meta,
             net::net_download_image,
+            media::cache_read,
+            sync::media_size,
+            sync::media_read_range,
+            sync::sync_status,
+            sync::sync_connect,
+            sync::sync_disconnect,
+            sync::sync_request,
+            sync::sync_pick_up,
+            background::set_keep_running,
         ]);
 
     let builder = media_protocol::register(builder);

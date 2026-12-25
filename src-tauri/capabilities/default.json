@@ -47,6 +47,15 @@
     "allow-net-download-image",
     "allow-export-library-zip",
     "allow-machine-settings-read",
-    "allow-machine-settings-write"
+    "allow-machine-settings-write",
+    "allow-cache-read",
+    "allow-media-size",
+    "allow-media-read-range",
+    "allow-sync-status",
+    "allow-sync-connect",
+    "allow-sync-disconnect",
+    "allow-sync-request",
+    "allow-sync-pick-up",
+    "allow-set-keep-running"
   ]
 }

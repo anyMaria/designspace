@@ -1,0 +1,68 @@
+.ds-focus {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 2, 12, 0.9);
+}
+.ds-focus__close {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--space-4) + env(safe-area-inset-top));
+  right: calc(var(--space-4) + env(safe-area-inset-right));
+}
+.ds-focus__step {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.ds-focus__step--previous {
+  left: var(--space-4);
+}
+.ds-focus__step--next {
+  right: var(--space-4);
+}
+.ds-focus__media {
+  max-width: 85vw;
+  max-height: 80vh;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+.ds-focus__message {
+  width: min(85vw, 640px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  text-align: center;
+}
+.ds-focus__title {
+  max-width: 85vw;
+  margin-top: var(--space-4);
+  color: var(--text-2);
+  text-align: center;
+}
+
+/* A phone: the picture gets the whole width, and the arrows go below it. */
+@media (max-width: 600px) {
+  .ds-focus {
+    background: var(--canvas-edge);
+  }
+  .ds-focus__media {
+    max-width: 100vw;
+    max-height: calc(100vh - 200px);
+    border-radius: 0;
+  }
+  .ds-focus__step {
+    top: auto;
+    bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
+    transform: none;
+  }
+}

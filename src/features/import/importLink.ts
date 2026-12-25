@@ -302,6 +302,8 @@ export async function importLink(
   const id = await createLinkRow(platform, primary, url.toString(), extra);
   await finishBatch(platform, [id]);
 
+  // A phone never visits the page: the link stays "pending" and the PC does it.
+  if (platform.kind === 'web') return;
   if (offline || !platform.net.enabled()) {
     await markFetchFailed(platform, id);
     return;

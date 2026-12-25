@@ -118,6 +118,9 @@ export interface BatchLayoutOptions {
   aspects?: number[];
   rowHeight?: number;
   anchor?: 'centre' | 'topLeft';
+  /** Arrived by itself (from a phone): onto the Library map whatever is open, without touching the
+   * selection or the undo steps. */
+  background?: boolean;
 }
 
 export interface BatchPlacementPlan {
@@ -142,10 +145,13 @@ export async function planBatchPlacements(
 ): Promise<BatchPlacementPlan> {
   const libraryBoardId = await findLibraryBoardId(platform);
   const currentBoardId = useBoardStore.getState().currentBoardId;
-  const primaryBoardId =
-    currentBoardId && currentBoardId !== libraryBoardId ? currentBoardId : libraryBoardId;
+  const onBoard = !!currentBoardId && currentBoardId !== libraryBoardId;
+  const primaryBoardId = onBoard && !opts?.background ? currentBoardId : libraryBoardId;
 
-  const currentSnapshot = currentPlacementSnapshot();
+  const currentSnapshot =
+    onBoard && opts?.background
+      ? await fetchPlacementSnapshot(platform, libraryBoardId)
+      : currentPlacementSnapshot();
   const primaryRects = placeBatch(dropPoint, count, currentSnapshot, opts);
   const primaryZStart = nextZ(currentSnapshot);
 
@@ -412,7 +418,9 @@ export async function createRow(
     addedAt: now,
   };
   useLibraryStore.getState().upsertItem(item);
-  useLibraryStore.getState().upsertPlacement(placement);
+  // Something that arrived from a phone may belong to a space that isn't open.
+  if (primary.boardId === (useBoardStore.getState().currentBoardId ?? primary.boardId))
+    useLibraryStore.getState().upsertPlacement(placement);
   if (row.kind === 'video') {
     getVideoIngestQueue(platform).enqueue([{ itemId: id, relPath: row.relPath, mime: row.mime }]);
   } else if (row.kind === 'pdf') {
@@ -592,15 +600,18 @@ export async function importFiles(
     if (useImportStore.getState().cancelRequested) break;
     const file = supported[i];
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const hash = await sha256Hex(bytes);
+      // The web app stores while it hashes: a phone can't hold a long video in memory.
+      const stored = platform.kind === 'web' ? await platform.media.importFile(file) : null;
+      const bytes = stored ? null : new Uint8Array(await file.arrayBuffer());
+      const hash = stored?.hash ?? (await sha256Hex(bytes ?? new Uint8Array()));
       const dup = await findByHash(platform, hash);
       if (dup) {
-        announceDuplicate(platform, dup.id, dup.deletedAt, flyTo);
+        if (stored) await platform.media.releaseCopy?.(hash);
+        if (!layout?.background) announceDuplicate(platform, dup.id, dup.deletedAt, flyTo);
       } else if (seenFontHashes.has(hash)) {
         // The same font twice in one batch: the first is enough.
       } else {
-        const result = await platform.media.importFile(file);
+        const result = stored ?? (await platform.media.importFile(file));
         const kind = detectMediaKind(file.name) ?? 'image';
         if (kind === 'font') {
           seenFontHashes.add(hash);
@@ -611,7 +622,7 @@ export async function importFiles(
             hash: result.hash,
             size: result.size,
             mime: result.mime,
-            bytes: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+            bytes: bytes?.slice().buffer,
           });
         } else {
           const target = targetFor(i);
@@ -648,7 +659,8 @@ export async function importFiles(
     }
   }
 
-  await finishBatch(platform, addedIds);
+  if (layout?.background) useImportStore.getState().finish();
+  else await finishBatch(platform, addedIds);
   await addFontsToFamilies(platform, additions);
 }
 

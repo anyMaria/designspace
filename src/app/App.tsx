@@ -32,6 +32,7 @@ import { Shell } from './Shell';
 import { escapeStack, installEscapeListener } from './escapeStack';
 import { watchFullscreen } from './fullscreen';
 import { isTypingTarget } from '@/lib/isTypingTarget';
+import { startSync } from '@/sync/appSync';
 import { requeueMissingThumbnails } from '@/workers/missingThumbnails';
 
 type BootState =
@@ -119,6 +120,7 @@ export function App() {
           useBoardStore.getState().setCurrentBoardId(libraryBoardId);
           void resumeAllIngest(platform);
           void purgeExpiredTrash(platform);
+          void startSync(platform); // only with ?sync=dev
           if (!cancelled)
             setBoot({ phase: 'ready', platform, library, libraryBoardId, benchCount: bench });
           return;
@@ -145,6 +147,7 @@ export function App() {
         void purgeExpiredTrash(platform);
         void offerLinkPictureLookup(platform);
         void maybeBackupAtStartup(platform);
+        void startSync(platform);
         if (platform.kind === 'tauri' && useUiStore.getState().startFullscreen)
           void setFullscreen(platform, true);
         if (!cancelled)

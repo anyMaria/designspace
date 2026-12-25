@@ -27,6 +27,9 @@ import { readableTextColor } from '@/lib/color';
 import { SpatialIndex } from './spatialIndex';
 import { TextureManager } from './TextureManager';
 import { attachCanvasInput, type Tool, type WheelMode } from './input';
+import { attachTouchInput } from './touchInput';
+import { prefersReducedMotion } from '@/lib/motion';
+import { capturePointer, releasePointer } from './pointerCapture';
 import { hitTest, normalizeRect, rectSelect } from './selection';
 import { cardUvToImageUv, coverFrame, dragCropFocus, isWholeTexture } from './coverCrop';
 import {
@@ -180,6 +183,8 @@ const HUB_LABEL_FONT_SIZE = 11;
 
 const CONNECT_HANDLE_RADIUS_PX = 6;
 const CONNECT_HANDLE_HIT_PX = 12;
+const CONNECT_HANDLE_FINGER_PX = 26;
+const RESIZE_FINGER_PX = 18;
 const DOUBLE_TAP_MS = 350;
 
 /** Every canvas label uses the UI font; Pixi rasterises text once, so it must be loaded first
@@ -313,6 +318,9 @@ export class Engine {
 
   private detachInput: (() => void) | null = null;
   private detachSelectionInput: (() => void) | null = null;
+  private detachTouchInput: (() => void) | null = null;
+  /** The last press came from a finger: handles are easier to hit. */
+  private finger = false;
   private unsubscribeCamera: (() => void) | null = null;
   private cullScheduled = false;
 
@@ -409,6 +417,16 @@ export class Engine {
       getWheelMode: opts.getWheelMode,
     });
     this.detachSelectionInput = this.attachSelectionInput(container, opts);
+    this.detachTouchInput = attachTouchInput(container, {
+      grabs: (x, y) => opts.getTool() === 'select' && this.grabsAt(x, y),
+      panBy: (dx, dy) => this.camera.panByScreen(dx, dy),
+      zoomBy: (factor, x, y) => {
+        const rect = container.getBoundingClientRect();
+        const { w, h } = this.viewportSize();
+        this.camera.zoomAt(x - rect.left, y - rect.top, this.camera.zoom * factor, w, h);
+      },
+      glides: () => !prefersReducedMotion(),
+    });
     this.unsubscribeCamera = this.camera.subscribe(() => {
       this.scheduleFrame();
       this.updateVideoPreview();
@@ -1012,6 +1030,10 @@ export class Engine {
     return { x: edge.x + CONNECT_HANDLE_OFFSET_PX, y: edge.y };
   }
 
+  private connectHitPx(): number {
+    return this.finger ? CONNECT_HANDLE_FINGER_PX : CONNECT_HANDLE_HIT_PX;
+  }
+
   /** Whether the pointer is on the strip between the hovered card's right edge and its connect
    * handle, or on the handle itself. */
   private overConnectHandleZone(): boolean {
@@ -1022,8 +1044,8 @@ export class Engine {
     const p = this.lastPointer;
     return (
       p.x >= rect.x + rect.w &&
-      p.x <= handle.x + CONNECT_HANDLE_HIT_PX &&
-      Math.abs(p.y - handle.y) <= CONNECT_HANDLE_HIT_PX
+      p.x <= handle.x + this.connectHitPx() &&
+      Math.abs(p.y - handle.y) <= this.connectHitPx()
     );
   }
 
@@ -1031,10 +1053,30 @@ export class Engine {
   private resizeHandleUnder(card: ItemCard, world: { x: number; y: number }): ResizeHandle | null {
     // A type collection and its rows are laid out by their commands, never resized by hand.
     if (card.collection || card.parentId) return null;
+    const wanted = (this.finger ? RESIZE_FINGER_PX : resizeHandles.hitTolerance) / this.camera.zoom;
     return resizeHandleAt(card, world, {
-      tolerance: resizeHandles.hitTolerance / this.camera.zoom,
+      // A finger needs more room, but the middle of a small card is for dragging it.
+      tolerance: this.finger ? Math.min(wanted, card.w / 4, card.h / 4) : wanted,
       handles: resizePolicyFor(card.kind).handles,
     });
+  }
+
+  /** Whether a finger here takes hold of something: a chosen card, its handles, the crop. Anywhere
+   * else it moves the map. */
+  private grabsAt(clientX: number, clientY: number): boolean {
+    this.finger = true;
+    if (!this.container || this.isPicking()) return false;
+    const rect = this.container.getBoundingClientRect();
+    const p = { x: clientX - rect.left, y: clientY - rect.top };
+    const { w, h } = this.viewportSize();
+    const world = this.camera.screenToWorld(p.x, p.y, w, h);
+    if (this.cropId) return true;
+    const connect = this.hoveredId ? this.connectHandleScreenPos(this.hoveredId) : null;
+    if (connect && Math.hypot(p.x - connect.x, p.y - connect.y) <= this.connectHitPx()) return true;
+    const only = this.selection.size === 1 ? this.cards.get([...this.selection][0]) : undefined;
+    if (only && this.resizeHandleUnder(only, world)) return true;
+    const hit = hitTest(this.interactableCards(), world);
+    return !!hit && this.selection.has(hit.id);
   }
 
   private attachSelectionInput(container: HTMLElement, opts: EngineOptions): () => void {
@@ -1083,7 +1125,7 @@ export class Engine {
           mode = 'crop';
           cropDragWorld = world;
           cropFocusStart = { x: cropCard.cropX ?? 0.5, y: cropCard.cropY ?? 0.5 };
-          container.setPointerCapture(e.pointerId);
+          capturePointer(container, e.pointerId);
         } else {
           this.endCropMode();
         }
@@ -1112,7 +1154,7 @@ export class Engine {
         } else {
           cb(null);
         }
-        container.setPointerCapture(e.pointerId);
+        capturePointer(container, e.pointerId);
         return;
       }
 
@@ -1123,7 +1165,7 @@ export class Engine {
         if (this.container) this.container.style.cursor = '';
         const hit = hitTest(this.interactableCards(), world);
         if (hit && hit.id !== fromId) this.emit('connectDrop', fromId, hit.id);
-        container.setPointerCapture(e.pointerId);
+        capturePointer(container, e.pointerId);
         return;
       }
 
@@ -1134,11 +1176,11 @@ export class Engine {
           const rect = container.getBoundingClientRect();
           const dx = e.clientX - (rect.left + pos.x);
           const dy = e.clientY - (rect.top + pos.y);
-          if (Math.hypot(dx, dy) <= CONNECT_HANDLE_HIT_PX) {
+          if (Math.hypot(dx, dy) <= this.connectHitPx()) {
             mode = 'connect';
             connectFromId = this.hoveredId;
             this.connecting = true;
-            container.setPointerCapture(e.pointerId);
+            capturePointer(container, e.pointerId);
             return;
           }
         }
@@ -1156,7 +1198,7 @@ export class Engine {
             resizeTargetId = id;
             resizeStartRect = { x: card.x, y: card.y, w: card.w, h: card.h };
             e.preventDefault(); // Alt-drag must not trigger the browser's Alt behaviour
-            container.setPointerCapture(e.pointerId);
+            capturePointer(container, e.pointerId);
             return;
           }
         }
@@ -1198,10 +1240,11 @@ export class Engine {
         // once it's clearly a drag, so it stays robust to the pointer leaving the canvas.
         return;
       }
-      container.setPointerCapture(e.pointerId);
+      capturePointer(container, e.pointerId);
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.isTrusted) this.finger = false;
       const crect = container.getBoundingClientRect();
       this.lastPointer = { x: e.clientX - crect.left, y: e.clientY - crect.top };
       if (mode === 'idle') {
@@ -1241,7 +1284,7 @@ export class Engine {
         }
       }
       if (!moved) return;
-      if (justStartedMoving && mode === 'marquee') container.setPointerCapture(e.pointerId);
+      if (justStartedMoving && mode === 'marquee') capturePointer(container, e.pointerId);
       const world = toWorld(e);
 
       if (mode === 'marquee') {
@@ -1403,7 +1446,19 @@ export class Engine {
       this.connecting = false;
       this.drawConnectHandle();
       moveOrigin.clear();
-      container.releasePointerCapture(e.pointerId);
+      releasePointer(container, e.pointerId);
+    };
+
+    /** A second finger came, or the system took over: a drag stays where it got to, anything else
+     * is dropped. */
+    const onPointerCancel = (e: PointerEvent) => {
+      if (mode === 'marquee' || mode === 'connect') {
+        this.clearMarquee();
+        this.clearConnectDragLine();
+        connectFromId = null;
+        mode = 'idle';
+      }
+      onPointerUp(e);
     };
 
     const onDblClick = (e: MouseEvent) => {
@@ -1452,6 +1507,7 @@ export class Engine {
     container.addEventListener('pointermove', onPointerMove);
     container.addEventListener('pointerleave', onPointerLeave);
     container.addEventListener('pointerup', onPointerUp);
+    container.addEventListener('pointercancel', onPointerCancel);
     container.addEventListener('dblclick', onDblClick);
     container.addEventListener('contextmenu', onContextMenu);
 
@@ -1460,6 +1516,7 @@ export class Engine {
       container.removeEventListener('pointermove', onPointerMove);
       container.removeEventListener('pointerleave', onPointerLeave);
       container.removeEventListener('pointerup', onPointerUp);
+      container.removeEventListener('pointercancel', onPointerCancel);
       container.removeEventListener('dblclick', onDblClick);
       container.removeEventListener('contextmenu', onContextMenu);
     };
@@ -2442,6 +2499,7 @@ export class Engine {
     this.pulseStop?.();
     this.detachInput?.();
     this.detachSelectionInput?.();
+    this.detachTouchInput?.();
     this.unsubscribeCamera?.();
     if (this.textResolutionTimer !== null) window.clearTimeout(this.textResolutionTimer);
     if (this.texRetryTimer !== null) window.clearTimeout(this.texRetryTimer);

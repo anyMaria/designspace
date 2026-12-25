@@ -1,12 +1,14 @@
 {
   "name": "designspace",
   "private": true,
-  "version": "0.19.0",
+  "version": "0.20.0",
   "type": "module",
   "description": "A private, local-first desktop app for visual inspiration.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "sync:dev": "wrangler dev --port 8787 --var SETUP_KEY:designspace-local-setup-key",
+    "build:web": "vite build -c vite.web.config.ts && vite build -c vite.sw.config.ts",
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "vitest run",
@@ -14,11 +16,13 @@
     "e2e": "playwright test",
     "bench": "vite --open /?bench=10000",
     "lint": "eslint .",
-    "typecheck": "tsc -b --noEmit",
+    "typecheck": "tsc -b --noEmit && tsc -p cloud --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@noble/hashes": "2.5.1",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
     "@tauri-apps/api": "2.12.0",
     "@tauri-apps/plugin-clipboard-manager": "2.4.0",
     "@tauri-apps/plugin-dialog": "2.8.0",
@@ -35,6 +39,7 @@
     "fontkit": "2.0.4",
     "jspdf": "4.2.1",
     "lucide-react": "1.48.0",
+    "mediabunny": "1.66.8",
     "minisearch": "7.2.0",
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "6.3.289",
@@ -47,6 +52,7 @@
     "zustand": "5.0.15"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261223.1",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.63.0",
     "@tanstack/react-virtual": "3.14.13",
@@ -70,7 +76,8 @@
     "typescript": "5.9.3",
     "typescript-eslint": "8.70.1",
     "vite": "8.3.1",
-    "vitest": "5.0.2"
+    "vitest": "5.0.2",
+    "wrangler": "4.177.0"
   },
   "packageManager": "pnpm@10.33.0"
 }

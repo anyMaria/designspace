@@ -15,6 +15,7 @@ import { TermCombobox, IconButton, Toggle, Button, Thumb } from '@/design/compon
 import { FACET_DOT, FACET_NEW_WORD, useTermOptions } from '@/features/details/useTermOptions';
 import { en } from '@/i18n/en';
 import { useEscape } from '@/app/useEscape';
+import './triage.css';
 
 const NUMBER_KEY_COUNT = 9;
 
@@ -148,16 +149,7 @@ export function TriageView({ platform }: { platform: Platform }) {
   const zero = index >= total;
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 20,
-        background: 'var(--canvas)',
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-    >
+    <div className="ds-triage">
       <div
         style={{
           display: 'flex',
@@ -203,16 +195,8 @@ export function TriageView({ platform }: { platform: Platform }) {
           </Button>
         </div>
       ) : (
-        <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
-          <div
-            style={{
-              flex: 3,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: 'var(--space-6)',
-            }}
-          >
+        <div className="ds-triage__body">
+          <div className="ds-triage__picture">
             <div style={{ width: '100%', height: '100%' }}>
               <Thumb
                 platform={platform}
@@ -225,17 +209,7 @@ export function TriageView({ platform }: { platform: Platform }) {
               />
             </div>
           </div>
-          <div
-            style={{
-              flex: 2,
-              overflowY: 'auto',
-              padding: 'var(--space-6)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 'var(--space-4)',
-              borderLeft: '1px solid var(--hairline)',
-            }}
-          >
+          <div key={item.id} className="ds-triage__fields">
             <h3 className="font-display">{item.title}</h3>
 
             <Field label={en.vocabulary.facets.type}>
@@ -252,7 +226,7 @@ export function TriageView({ platform }: { platform: Platform }) {
                     }
                     onClick={() => setType(t.id)}
                   >
-                    {i < NUMBER_KEY_COUNT && (
+                    {i < NUMBER_KEY_COUNT && platform.kind !== 'web' && (
                       <span style={{ opacity: 0.6, marginRight: 4 }}>{i + 1}</span>
                     )}
                     {t.name}
@@ -313,7 +287,7 @@ export function TriageView({ platform }: { platform: Platform }) {
               />
             </div>
 
-            <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: 'auto' }}>
+            <div className="ds-triage__buttons">
               {index > 0 && (
                 <Button variant="ghost" onClick={() => useTriageStore.getState().prev()}>
                   {en.triage.previous}

@@ -63,3 +63,8 @@ button {
   background: var(--accent);
   color: var(--on-accent);
 }
+
+/* The dock on the map, in the middle. */
+.ds-dock-place {
+  left: 50%;
+}

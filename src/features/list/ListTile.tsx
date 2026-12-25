@@ -14,10 +14,19 @@ const css = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
 /** What a List (or Trash) tile shows for each kind of item (Patch 2 · C7) — never an `<img>`
  * without a `src`. Fills its parent, which sets the size and the shape. */
-export function ListTile({ platform, item }: { platform: Platform; item: Item }) {
+export function ListTile({
+  platform,
+  item,
+  thumb = 128,
+}: {
+  platform: Platform;
+  item: Item;
+  /** Which preview: tiles on a phone are large for a 128-pixel one. */
+  thumb?: 128 | 512;
+}) {
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
-      <TileBody platform={platform} item={item} />
+      <TileBody platform={platform} item={item} thumb={thumb} />
       <span
         data-testid="kind-badge"
         title={kindLabelOf(item)}
@@ -61,7 +70,7 @@ export function ListTile({ platform, item }: { platform: Platform; item: Item })
   );
 }
 
-function TileBody({ platform, item }: { platform: Platform; item: Item }) {
+function TileBody({ platform, item, thumb }: { platform: Platform; item: Item; thumb: 128 | 512 }) {
   const fill = { width: '100%', height: '100%' } as const;
 
   if (item.kind === 'swatch') {
@@ -202,7 +211,7 @@ function TileBody({ platform, item }: { platform: Platform; item: Item }) {
     <Thumb
       platform={platform}
       item={item}
-      size={128}
+      size={thumb}
       fit={isFont ? 'contain' : 'cover'}
       enabled={hasThumb}
     />

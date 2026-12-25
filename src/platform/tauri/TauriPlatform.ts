@@ -4,6 +4,8 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { readImage, readText, writeImage, writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { Image } from '@tauri-apps/api/image';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { en } from '@/i18n/en';
+import { TauriSync } from './tauriSync';
 import type {
   AppPaths,
   ProblemReportInfo,
@@ -23,6 +25,7 @@ import type {
  * clipboard-image commands land with the milestones that use them (noted per method). */
 export class TauriPlatform implements Platform {
   readonly kind = 'tauri';
+  readonly sync = new TauriSync();
   private libraryInfo: LibraryInfo | null = null;
 
   db: Platform['db'] = {
@@ -149,6 +152,12 @@ export class TauriPlatform implements Platform {
       };
     },
     focus: (): Promise<void> => getCurrentWindow().setFocus(),
+    setKeepRunning: (on: boolean): Promise<void> =>
+      invoke('set_keep_running', {
+        on,
+        openLabel: en.sync.tray.open,
+        quitLabel: en.sync.tray.quit,
+      }),
   };
 
   clipboard = {

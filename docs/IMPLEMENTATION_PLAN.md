@@ -93,7 +93,8 @@ Designspace is a quiet, private place for visual inspiration. Saving something t
 ### 1.4 Scope
 - **v1 (Milestones 0–7):** everything in §2.
 - **Later (backlog):** phone capture by QR code over local Wi-Fi, browser extension, OCR (search text inside images), light "Stone" theme, auto-updater, HEIC/TIFF import, multilingual semantic search, WebGPU acceleration, snapping and alignment guides, board templates, macOS build.
-- **Non-goals:** cloud sync, accounts, collaboration, mobile app, image editing beyond choosing covers, web publishing.
+- **Non-goals:** accounts, collaboration, image editing beyond choosing covers, web publishing.
+- **Changed by the owner on 2026-12-25:** cloud sync and a phone/iPad app were non-goals until v0.20.0. They are now `docs/SYNC_PLAN.md`: optional, through the owner's own Cloudflare account.
 
 ---
 

@@ -15,9 +15,17 @@ export async function requeueMissingThumbnails(platform: Platform): Promise<numb
     missing.push(...ids.filter((_, j) => !has[j]));
   }
   if (missing.length > 0) {
-    await platform.db.batch(
-      missing.map((id) => ({ sql: 'UPDATE items SET derived_v = 0 WHERE id = ?', params: [id] })),
-    );
+    await platform.db.batch([
+      ...missing.map((id) => ({
+        sql: 'UPDATE items SET derived_v = 0 WHERE id = ?',
+        params: [id],
+      })),
+      // Or, while its file is still on its way from a phone, fetch the phone's preview again.
+      {
+        sql: 'UPDATE cloud_thumbs SET have_v = 0 WHERE item_id IN (SELECT value FROM json_each(?))',
+        params: [JSON.stringify(missing)],
+      },
+    ]);
   }
   return missing.length;
 }
