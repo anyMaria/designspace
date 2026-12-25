@@ -11,7 +11,7 @@ import { useLibraryStore } from '@/state/libraryStore';
 import { en } from '@/i18n/en';
 import { BLOCKS, type PageActions } from './blocks';
 import { findNamed } from './findNamed';
-import type { MenuHost, TypingMenu } from './pageEditor';
+import type { MenuHost, TypingMenu } from './editorSetup';
 
 const HEIGHT = 320;
 const WIDTH = 280;

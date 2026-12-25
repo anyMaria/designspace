@@ -11,7 +11,7 @@ import { addFilesToPage } from './addToPage';
 import { BLOCKS, type PageActions } from './blocks';
 import { LibraryPicker } from './LibraryPicker';
 import { openItem } from './openItem';
-import { createMenuHost, editorExtensions, insertItems, type TypingMenu } from './pageEditor';
+import { createMenuHost, editorExtensions, insertItems, type TypingMenu } from './editorSetup';
 import { MentionedIn } from './PageChips';
 import { TypingMenuList } from './TypingMenuList';
 import { usePageDraft } from './usePageDraft';

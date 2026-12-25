@@ -3261,6 +3261,7 @@ The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
   text, and undo shows it again.
 - **Stacks are only on the Library map.** On a board the parts are what the owner is working with, so they stay apart.
 - **File names that differ only in capitals and extension** (`QuickAdd.tsx`, `quickAdd.ts`) break the build on Windows.
+  `src/test/fileNames.test.ts` looks for them.
 
 ## Patch 4 · Part 3: the notebook (v0.24.0)
 
