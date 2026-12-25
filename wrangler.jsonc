@@ -6,6 +6,8 @@
   "name": "designspace",
   "main": "cloud/src/index.ts",
   "compatibility_date": "2026-12-01",
+  // Wrangler builds the web app itself, so nothing has to be typed into Cloudflare's build settings.
+  "build": { "command": "pnpm build:web" },
   "workers_dev": true,
   "preview_urls": false,
   "assets": {

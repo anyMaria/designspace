@@ -53,7 +53,7 @@
 
 ## 6. Trying it without Windows or Cloudflare
 ```
-pnpm build:web && pnpm sync:dev     # Cloudflare's local server with the web app, http://localhost:8787
+pnpm sync:dev     # Cloudflare's local server with the web app, http://localhost:8787
 pnpm build && pnpm preview --port 4173
 ```
 Open `http://localhost:4173/?sync=dev` (plays the PC; the setup key is `designspace-local-setup-key`) and
@@ -62,8 +62,8 @@ with several devices.
 
 ## 7. Setting it up on Cloudflare
 1. Turn on R2 (Storage & databases → R2 → Overview).
-2. Workers & Pages → Create application → GitHub → this repository. Name `designspace`, build command `pnpm build:web`,
-   deploy command `npx wrangler deploy`. Every merge into `main` then updates the web app by itself.
+2. Workers & Pages → Create application → GitHub → this repository. Name `designspace`; the other settings stay
+   as they are, because `wrangler.jsonc` builds the web app itself. Every merge into `main` then updates the web app by itself.
 3. The Worker's Settings → Variables and Secrets: a secret `SETUP_KEY` with the key from the PC (Settings → Phone & iPad).
 4. On the PC, type the Worker's address and connect.
 
