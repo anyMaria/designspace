@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-jd-status"
+description = "Enables the jd_status command without any pre-configured scope."
+commands.allow = ["jd_status"]
+
+[[permission]]
+identifier = "deny-jd-status"
+description = "Denies the jd_status command without any pre-configured scope."
+commands.deny = ["jd_status"]

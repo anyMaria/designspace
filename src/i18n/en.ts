@@ -353,8 +353,8 @@ export const en = {
     contentNetwork: {
       offlineMode: 'Offline mode',
       offlineModeDescription:
-        'Turns off link previews and image downloads. Designspace never reaches the internet ' +
-        'on its own otherwise — only when you add a link or an image URL.',
+        'Turns off link previews and downloads. Designspace never reaches the internet ' +
+        'on its own otherwise — only when you add a link.',
     },
   },
   onboarding: {
@@ -825,6 +825,65 @@ export const en = {
   },
   patch1: {
     refreshingPreviews: (n: number) => `Refreshing previews for ${n} items…`,
+  },
+  quickAdd: {
+    title: 'Quick add',
+    open: 'Quick add, beside your browser',
+    back: 'Back to the full app',
+    addingTo: 'Adding to',
+    drop: 'Drop links, pictures or files here',
+    paste: 'or press Ctrl+V. You can paste many links at once.',
+    collect: 'Collect while I copy',
+    collectHelp: 'Every link or picture you copy is added by itself.',
+    collecting: 'Copy a link or a picture in your browser. It appears below.',
+    note: 'Write a note and press Enter',
+    recent: 'Just added',
+    why: 'Why did you save this?',
+    whyFor: (title: string) => `Why did you save ${title}?`,
+    remove: (title: string) => `Move ${title} to the Trash`,
+    haveIt: 'You already have this link',
+    shortcut: 'Shortcut for Quick add',
+    shortcutHelp: 'Ctrl + Shift + Space opens Quick add from any program.',
+    shortcutTaken: 'Another program already uses Ctrl + Shift + Space.',
+  },
+  downloads: {
+    getting: (host: string) => `Getting the files from ${host}`,
+    gettingMany: (n: number) => `Getting the files of ${n} links`,
+    get: 'Get the video or pictures',
+    getFile: 'Download the file',
+    done: (n: number, host: string) =>
+      n === 1 ? `The file from ${host} is here` : `${n} files from ${host} are here`,
+    failed: (host: string) => `Couldn't get the files from ${host}.`,
+    nothing: 'JDownloader found nothing to download there.',
+    noAnswer: "MyJDownloader doesn't answer.",
+    notRunning: 'JDownloader is not running on this PC.',
+    signInAgain: 'Sign in to MyJDownloader again.',
+    tooLarge: 'The file is larger than 4 GB.',
+    openSettings: 'Open Settings',
+    hint: 'JDownloader can get the video or pictures of posts like this one.',
+    setUp: 'Set it up',
+    account: 'Videos from links (JDownloader)',
+    accountHelp:
+      'Links to Instagram, TikTok, YouTube Shorts and Facebook reels become the video or pictures ' +
+      'themselves. For other links, right-click and choose "Get the video or pictures".',
+    needs:
+      'JDownloader must be running on this PC, signed in to the same account under ' +
+      'Settings → My.JDownloader.',
+    email: 'E-mail',
+    password: 'Password',
+    signIn: 'Sign in',
+    signingIn: 'Signing in…',
+    signOut: 'Sign out',
+    signedInAs: (email: string) => `Signed in as ${email}`,
+    passwordNote: 'Your password is not stored. The app keeps a key made from it on this PC.',
+    device: 'Send links to',
+    noDevice: 'No JDownloader is running. Start it on this PC, then check again.',
+    checkAgain: 'Check again',
+    wrongLogin: "That e-mail and password don't match.",
+    signInFailed: "MyJDownloader doesn't answer. Try again in a moment.",
+    clipboardTip:
+      'Tip: if JDownloader opens its own window for every link you copy, turn off its Clipboard ' +
+      'Monitoring.',
   },
   sync: {
     otherVersion: 'Other version',

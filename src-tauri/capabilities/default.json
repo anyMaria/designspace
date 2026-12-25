@@ -56,6 +56,19 @@
     "allow-sync-disconnect",
     "allow-sync-request",
     "allow-sync-pick-up",
-    "allow-set-keep-running"
+    "allow-set-keep-running",
+    "allow-net-download-file",
+    "allow-jd-account",
+    "allow-jd-sign-in",
+    "allow-jd-refresh",
+    "allow-jd-sign-out",
+    "allow-jd-add",
+    "allow-jd-status",
+    "allow-jd-start",
+    "allow-jd-collect",
+    "allow-jd-forget",
+    "allow-set-quick-window",
+    "allow-set-quick-shortcut",
+    "allow-clipboard-count"
   ]
 }

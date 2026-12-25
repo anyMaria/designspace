@@ -3,6 +3,7 @@ import type { Item, Placement } from '@/state/types';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useBoardStore } from '@/state/boardStore';
 import { useImportStore } from '@/state/importStore';
+import { useQuickAddStore } from '@/state/quickAddStore';
 import { useToastStore } from '@/state/toastStore';
 import { useHistoryStore } from '@/commands/history';
 import { createAddToBoardCommand } from '@/commands/boardCommands';
@@ -87,7 +88,7 @@ function nextZ(existing: { z: number }[]): number {
 
 /** One-off fetch of a board's placement rows, bypassing the live store — needed for the Library
  * board's occupancy/z-order while a different board is the one currently loaded into it. */
-async function fetchPlacementSnapshot(
+export async function fetchPlacementSnapshot(
   platform: Platform,
   boardId: string,
 ): Promise<{ x: number; y: number; w: number; h: number; z: number }[]> {
@@ -154,7 +155,7 @@ export async function planBatchPlacements(
 
 /** Placement rects for a batch, in input order — a single item lands where dropped (or the
  * nearest free spot); several land as a justified-row grid anchored near the drop point (§2.3). */
-function placeBatch(
+export function placeBatch(
   dropPoint: DropPoint,
   count: number,
   occupied: Rect[],
@@ -222,7 +223,7 @@ async function bringHere(platform: Platform, id: string, at: DropPoint): Promise
   return useLibraryStore.getState().placements.has(id);
 }
 
-async function announceDuplicate(
+export async function announceDuplicate(
   platform: Platform,
   id: string,
   deletedAt: string | null,
@@ -421,6 +422,7 @@ export async function finishBatch(platform: Platform, addedIds: string[]): Promi
   if (addedIds.length === 0) return;
   useLibraryStore.getState().setSelection(addedIds);
   await useHistoryStore.getState().execute(createAddItemsCommand(platform, addedIds));
+  if (useQuickAddStore.getState().open) return; // it lists what was added
   useToastStore
     .getState()
     .show(addedIds.length > 1 ? en.toasts.addedMany(addedIds.length) : en.toasts.addedOne);

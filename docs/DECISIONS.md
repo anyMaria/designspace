@@ -3240,3 +3240,14 @@ The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
 - **Adding something that is already in the library** while a board is open places it on that board.
 - **Undoing "New board"** puts the board in the Trash instead of deleting its row when something belongs to it.
 - What arrives from the phone by itself still goes to the Library.
+
+## Patch 4 · Part 1: Quick add and videos from links (v0.22.0)
+
+- **MyJDownloader's service is a second background connection.** The owner asked for it and signs in once. Requests go
+  through Rust, only while files of a link are being fetched or Settings is open, and never in Offline mode. Links the owner
+  adds are sent to it encrypted, as its protocol requires.
+- **The clipboard is watched only while "Collect while I copy" is on.** Windows' counter of copies is read; the contents are
+  read only after it changed.
+- **A post that answers with a sign-in page** keeps its own address and title instead of the sign-in page's.
+- **Downloads go on after a restart:** `link_meta.files = 'wanted'` marks the link; the job's id is the link's.
+- **Not tested with a real JDownloader or real Instagram links.** The protocol is checked against `myjdapi`'s values.

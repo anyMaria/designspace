@@ -2,6 +2,9 @@ import type { Platform } from '@/platform/types';
 import type { WheelMode } from '@/canvas/input';
 import { useUiStore, type DotGridDensity, type ReduceMotionSetting } from './uiStore';
 
+/** Opens Quick add from any program (Settings → Content & network). */
+export const QUICK_ADD_KEYS = 'Ctrl+Shift+Space';
+
 /** The shape stored in `platform.machineSettings` (§5.5) — kept loose (all fields optional) so a
  * future field never needs a migration, mirroring `loadSettings.ts`'s library-settings JSON. */
 interface MachineSettingsJson {
@@ -10,6 +13,9 @@ interface MachineSettingsJson {
   startFullscreen?: boolean;
   showNamesOnHover?: boolean;
   keepRunning?: boolean;
+  jdownloader?: boolean;
+  jdHintShown?: boolean;
+  quickShortcut?: boolean;
   dotGridDensity?: DotGridDensity;
   reduceMotion?: ReduceMotionSetting;
 }
@@ -21,6 +27,9 @@ function isRelevantChange(state: MachineSettingsJson, prev: MachineSettingsJson)
     state.startFullscreen !== prev.startFullscreen ||
     state.showNamesOnHover !== prev.showNamesOnHover ||
     state.keepRunning !== prev.keepRunning ||
+    state.jdownloader !== prev.jdownloader ||
+    state.jdHintShown !== prev.jdHintShown ||
+    state.quickShortcut !== prev.quickShortcut ||
     state.dotGridDensity !== prev.dotGridDensity ||
     state.reduceMotion !== prev.reduceMotion
   );
@@ -44,6 +53,9 @@ export async function loadMachineSettings(platform: Platform): Promise<void> {
     ...(parsed.startFullscreen !== undefined && { startFullscreen: parsed.startFullscreen }),
     ...(parsed.showNamesOnHover !== undefined && { showNamesOnHover: parsed.showNamesOnHover }),
     ...(parsed.keepRunning !== undefined && { keepRunning: parsed.keepRunning }),
+    ...(parsed.jdownloader !== undefined && { jdownloader: parsed.jdownloader }),
+    ...(parsed.jdHintShown !== undefined && { jdHintShown: parsed.jdHintShown }),
+    ...(parsed.quickShortcut !== undefined && { quickShortcut: parsed.quickShortcut }),
     ...(parsed.dotGridDensity !== undefined && { dotGridDensity: parsed.dotGridDensity }),
     ...(parsed.reduceMotion !== undefined && { reduceMotion: parsed.reduceMotion }),
   });
@@ -54,6 +66,7 @@ export async function loadMachineSettings(platform: Platform): Promise<void> {
  * doesn't immediately trigger a redundant write-back). */
 export function startMachineSettingsPersistence(platform: Platform): void {
   if (useUiStore.getState().keepRunning) void platform.window.setKeepRunning?.(true);
+  if (useUiStore.getState().quickShortcut) void platform.window.setQuickShortcut?.(QUICK_ADD_KEYS);
   useUiStore.subscribe((state, prev) => {
     if (state.keepRunning !== prev.keepRunning)
       void platform.window.setKeepRunning?.(state.keepRunning);
@@ -64,6 +77,9 @@ export function startMachineSettingsPersistence(platform: Platform): void {
       startFullscreen: state.startFullscreen,
       showNamesOnHover: state.showNamesOnHover,
       keepRunning: state.keepRunning,
+      jdownloader: state.jdownloader,
+      jdHintShown: state.jdHintShown,
+      quickShortcut: state.quickShortcut,
       dotGridDensity: state.dotGridDensity,
       reduceMotion: state.reduceMotion,
     } satisfies MachineSettingsJson);

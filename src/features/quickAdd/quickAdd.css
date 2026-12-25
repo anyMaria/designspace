@@ -1,0 +1,86 @@
+.ds-quick {
+  position: fixed;
+  inset: 0;
+  z-index: 5; /* over the app's panels, under the space switcher's menu */
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--canvas);
+  overflow: hidden;
+}
+.ds-quick__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.ds-quick__bar > .ds-button {
+  margin-left: auto;
+}
+.ds-quick__hint {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+.ds-quick__drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 132px;
+  padding: var(--space-4);
+  text-align: center;
+  border: 2px dashed var(--scrollbar-thumb-hover);
+  border-radius: var(--radius-panel);
+  transition: background var(--duration-hover);
+}
+.ds-quick__drop--over {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+.ds-quick__heading {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+.ds-quick__list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ds-quick__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-input);
+  background: var(--surface-1);
+}
+.ds-quick__thumb {
+  position: relative;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+.ds-quick__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.ds-quick__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+}

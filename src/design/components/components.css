@@ -686,3 +686,63 @@
 .ds-inline-description .ProseMirror {
   min-height: 1.5em;
 }
+
+/* A plain text field or select. */
+.ds-field {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--text-sm);
+  resize: none;
+}
+.ds-field::placeholder {
+  color: var(--text-3);
+}
+
+/* What is going on in the background, bottom-right. */
+.ds-progress-cards {
+  position: absolute;
+  bottom: var(--space-4);
+  right: var(--space-4);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ds-progress-card {
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.ds-jd,
+.ds-jd form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.ds-jd form {
+  width: min(100%, 320px);
+}
+.ds-jd p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+.ds-jd p[role='alert'] {
+  color: var(--danger);
+}
+.ds-jd__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  white-space: nowrap;
+}

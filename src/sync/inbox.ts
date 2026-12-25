@@ -1,6 +1,6 @@
 import type { DbStatement, Platform } from '@/platform/types';
 import { noteGeometry } from '@/design/tokens';
-import { enrichLink } from '@/features/import/importLink';
+import { enrichNewLink } from '@/features/import/importLink';
 import {
   importFiles,
   planBatchPlacements,
@@ -89,7 +89,7 @@ export async function addText(platform: Platform, text: string): Promise<string>
     ]),
   );
   // Only the PC may go and look at the page; from a phone it travels as "pending".
-  if (url && platform.net.enabled()) void enrichLink(platform, id, url);
+  if (url && platform.net.enabled()) void enrichNewLink(platform, id, url);
   return id;
 }
 

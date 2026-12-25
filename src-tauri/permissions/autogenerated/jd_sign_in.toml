@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-jd-sign-in"
+description = "Enables the jd_sign_in command without any pre-configured scope."
+commands.allow = ["jd_sign_in"]
+
+[[permission]]
+identifier = "deny-jd-sign-in"
+description = "Denies the jd_sign_in command without any pre-configured scope."
+commands.deny = ["jd_sign_in"]

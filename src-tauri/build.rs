@@ -46,6 +46,19 @@ const APP_COMMANDS: &[&str] = &[
     "sync_request",
     "sync_pick_up",
     "set_keep_running",
+    "net_download_file",
+    "jd_account",
+    "jd_sign_in",
+    "jd_refresh",
+    "jd_sign_out",
+    "jd_add",
+    "jd_status",
+    "jd_start",
+    "jd_collect",
+    "jd_forget",
+    "set_quick_window",
+    "set_quick_shortcut",
+    "clipboard_count",
 ];
 
 fn main() {

@@ -41,6 +41,55 @@ export interface LinkMeta {
   fetcherV?: number;
   /** … and that no picture could be found or downloaded for it. */
   noPicture?: boolean;
+  /** Its video or pictures: being downloaded (so a restart carries on), or that didn't work. */
+  files?: 'wanted' | 'failed';
+}
+
+export interface DownloadProgress {
+  loaded: number;
+  /** 0 when it isn't known. */
+  total: number;
+}
+
+export interface DownloadedFile extends ImportResult {
+  name: string;
+}
+
+export interface JdStatus extends DownloadProgress {
+  /** `found`: JDownloader read the page but hasn't started. `empty`: nothing there (yet). */
+  phase: 'searching' | 'found' | 'downloading' | 'finished' | 'empty';
+}
+
+export interface JdDevice {
+  id: string;
+  name: string;
+}
+
+export interface JdAccount {
+  email: string;
+  /** The JDownloader that gets the links; `null` when none is running. */
+  device: JdDevice | null;
+  devices: JdDevice[];
+}
+
+/** JDownloader on this PC, reached through the owner's MyJDownloader account. `job` is the id of
+ * the link the files are for. */
+export interface JDownloaderBackend {
+  /** Who is signed in; doesn't use the network. */
+  account(): Promise<JdAccount | null>;
+  /** The password is only used for this and isn't kept. */
+  signIn(email: string, password: string): Promise<JdAccount>;
+  /** Looks again which JDownloaders are running, and switches to `choose` if given. */
+  refresh(choose?: string): Promise<JdAccount>;
+  signOut(): Promise<void>;
+  add(job: string, url: string): Promise<void>;
+  status(job: string): Promise<JdStatus>;
+  /** Starts what JDownloader found but keeps waiting. */
+  start(job: string): Promise<void>;
+  /** Copies what was downloaded into the library. */
+  collect(job: string): Promise<DownloadedFile[]>;
+  /** Takes the job off JDownloader's lists and removes its folder. */
+  forget(job: string): Promise<void>;
 }
 
 export interface BackupInfo {
@@ -179,6 +228,14 @@ export interface Platform {
   net: {
     linkMeta(url: string): Promise<LinkMeta>;
     enabled(): boolean;
+    /** Windows app only: a link that leads straight to a file. */
+    downloadFile?(
+      job: string,
+      url: string,
+      onProgress: (p: DownloadProgress) => void,
+    ): Promise<DownloadedFile>;
+    /** Windows app only. */
+    jd?: JDownloaderBackend;
   };
 
   backups: {
@@ -237,11 +294,20 @@ export interface Platform {
     focus(): Promise<void>;
     /** Windows app only: closing the window hides it, with an icon next to the clock. */
     setKeepRunning?(on: boolean): Promise<void>;
+    /** Windows app only: the window becomes small and stays on top (Quick add), or is itself again. */
+    setQuick?(on: boolean): Promise<void>;
+    /** Windows app only: called when that happened, also through the keyboard shortcut. */
+    onQuickChange?(cb: (on: boolean) => void): () => void;
+    /** Windows app only: the keys that open Quick add from any program, or `null` for none.
+     * `false`: another program already uses them. */
+    setQuickShortcut?(keys: string | null): Promise<boolean>;
   };
 
   clipboard: {
     readImage(): Promise<Uint8Array | null>;
     readText(): Promise<string | null>;
+    /** Windows app only: goes up each time something is copied, in any program. */
+    changeCount?(): Promise<number>;
     /** `bytes` is an encoded image file (PNG/JPEG/…), not raw pixels — the context menu's
      * "Copy image" (§2.4). */
     writeImage(bytes: Uint8Array, mime: string): Promise<void>;

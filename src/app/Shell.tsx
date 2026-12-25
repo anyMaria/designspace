@@ -12,6 +12,7 @@ import {
   Download,
   Fullscreen,
   Minimize,
+  PictureInPicture2,
 } from 'lucide-react';
 import type { Platform, LibraryInfo } from '@/platform';
 import { useUiStore } from '@/state/uiStore';
@@ -43,6 +44,10 @@ import { useListDragToBoard } from '@/features/list/useListDragToBoard';
 import { AddMenu } from '@/features/import/AddMenu';
 import { DropOverlay } from '@/features/import/DropOverlay';
 import { ImportProgressCard } from '@/features/import/ImportProgressCard';
+import { DownloadsCard } from '@/features/downloads/DownloadsCard';
+import { QuickAdd } from '@/features/quickAdd/QuickAdd';
+import { setQuickAdd } from '@/features/quickAdd/quickAdd';
+import { useQuickAddStore } from '@/state/quickAddStore';
 import { ToastHost } from '@/features/toasts/ToastHost';
 import { useAddMenuStore } from '@/state/addMenuStore';
 import { DetailsPanel } from '@/features/details/DetailsPanel';
@@ -149,6 +154,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
 
   useEngineBindings(engine, platform);
   useCanvasShortcuts(engine, platform);
+  const quickAddOpen = useQuickAddStore((s) => s.open);
   const { dragOver } = useDropAndPaste(engine, platform);
   useListDragToBoard(engine, platform);
   const { menu: contextMenu, close: closeContextMenu } = useContextMenu(engine);
@@ -272,6 +278,15 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
             shortcut="F11"
             tooltipPlacement="bottom"
             onClick={() => void toggleFullscreen(platform)}
+          />
+        )}
+        {platform.kind !== 'web' && (
+          <IconButton
+            icon={<PictureInPicture2 size={20} strokeWidth={1.75} />}
+            label={en.quickAdd.open}
+            shortcut="Ctrl+Shift+Space"
+            tooltipPlacement="bottom"
+            onClick={() => void setQuickAdd(platform, true)}
           />
         )}
         <IconButton
@@ -475,10 +490,14 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
       )}
 
       {dragOver && <DropOverlay />}
-      <ImportProgressCard />
+      <div className="ds-progress-cards">
+        <DownloadsCard />
+        <ImportProgressCard />
+      </div>
       <AlignBar engine={engine} platform={platform} />
       <FullscreenExitPill platform={platform} />
-      <ToastHost />
+      {!quickAddOpen && <ToastHost />}
+      <QuickAdd platform={platform} engine={engine} libraryBoardId={libraryBoardId} />
       {contextMenu && (
         <ContextMenu
           state={contextMenu}

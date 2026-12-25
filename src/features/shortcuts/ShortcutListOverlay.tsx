@@ -48,6 +48,7 @@ const ROWS: ShortcutRow[] = [
   { action: en.shortcuts.alignBottom, keys: ['Alt', 'S'] },
   { action: en.shortcuts.distributeX, keys: ['Alt', 'Shift', 'H'] },
   { action: en.shortcuts.distributeY, keys: ['Alt', 'Shift', 'V'] },
+  { action: en.quickAdd.title, keys: ['Ctrl', 'Shift', 'Space'] },
   { action: en.shortcuts.settings, keys: ['Ctrl', ','] },
   { action: en.shortcuts.shortcutList, keys: ['?'] },
 ];

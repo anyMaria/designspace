@@ -24,6 +24,8 @@ export function ToastHost() {
         bottom: 'calc(var(--space-4) + var(--hit-target-min) + var(--space-4))',
         left: '50%',
         transform: 'translateX(-50%)',
+        width: 'max-content',
+        maxWidth: 'calc(100% - 2 * var(--space-3))',
         zIndex: 3,
         display: 'flex',
         flexDirection: 'column',

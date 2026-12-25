@@ -31,6 +31,8 @@ export type ContextMenuItemId =
   | 'edit-note'
   | 'link-change-picture'
   | 'link-try-again'
+  | 'link-get-file'
+  | 'link-get-files'
   | 'description-add'
   | 'description-edit'
   | `note-color-${NoteColor}`
@@ -74,6 +76,8 @@ export function contextMenuItemIds(
     cropped?: boolean;
     inCollection?: boolean;
     canFetchLinks?: boolean;
+    /** How the video or pictures behind the one clicked link can be had. */
+    filesFrom?: 'direct' | 'page' | null;
   },
 ): ContextMenuItemId[] {
   const ids: ContextMenuItemId[] = [];
@@ -102,6 +106,7 @@ export function contextMenuItemIds(
     ids.push('make-palette');
   // One link: give it a picture of your own, or look for one again (Patch 3 · B3).
   if (items.length === 1 && items[0]?.kind === 'link') {
+    if (ctx.filesFrom) ids.push(ctx.filesFrom === 'direct' ? 'link-get-file' : 'link-get-files');
     ids.push('link-change-picture');
     if (ctx.canFetchLinks) ids.push('link-try-again');
   }

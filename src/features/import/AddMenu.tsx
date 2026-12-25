@@ -28,6 +28,7 @@ import {
   VIDEO_EXTENSIONS,
 } from '@/lib/fileKinds';
 import { isTypingTarget } from '@/lib/isTypingTarget';
+import { isBlockingOverlayOpen } from '@/app/overlayGate';
 import { useEscape } from '@/app/useEscape';
 
 // Windows pre-selects the first filter, so "All supported files" must come first.
@@ -162,6 +163,7 @@ export function AddMenu({ platform, engine }: AddMenuProps) {
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      if (isBlockingOverlayOpen()) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
         e.preventDefault();
         void handleFiles();

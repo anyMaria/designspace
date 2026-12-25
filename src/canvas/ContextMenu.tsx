@@ -47,6 +47,7 @@ import { ALIGN_LABEL, runAlignAction, type AlignAction } from './alignActions';
 import { contextMenuItemIds, type ContextMenuItemId } from './contextMenuItems';
 import type { Item } from '@/state/types';
 import { useEscape } from '@/app/useEscape';
+import { getFiles, wayToFiles } from '@/features/downloads/getFiles';
 import { canFetchLinks, chooseLinkPicture, tryLinkAgain } from '@/features/import/linkPicture';
 
 /** Right-click menu for a canvas item — §2.4. "Create board from selection" (M4-2) and, while
@@ -88,6 +89,11 @@ export function ContextMenu({
   const currentBoardId = useBoardStore.getState().currentBoardId;
   const currentBoard = currentBoardId ? useBoardStore.getState().boards.get(currentBoardId) : null;
   const onBoard = currentBoard?.kind === 'board';
+
+  function getLinkFiles(): void {
+    onClose();
+    void getFiles(platform, state.itemId);
+  }
 
   async function copyImage(): Promise<void> {
     onClose();
@@ -405,6 +411,8 @@ export function ContextMenu({
         void chooseLinkPicture(platform, state.itemId);
       },
     },
+    'link-get-file': { id: 'link-get-file', label: en.downloads.getFile, onSelect: getLinkFiles },
+    'link-get-files': { id: 'link-get-files', label: en.downloads.get, onSelect: getLinkFiles },
     'link-try-again': {
       id: 'link-try-again',
       label: en.link.tryAgain,
@@ -525,6 +533,7 @@ export function ContextMenu({
               cropped,
               inCollection: !!memberOf,
               canFetchLinks: canFetchLinks(platform),
+              filesFrom: selectedItems.length === 1 ? wayToFiles(platform, selectedItems[0]) : null,
             }).map((id) => entries[id])}
           />
         </Popover>
