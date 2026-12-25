@@ -40,7 +40,7 @@ export function ItemActionsBar({
       >
         <Link2 size={20} aria-hidden />
       </button>
-      {board?.kind === 'board' && !item.originBoardId && (
+      {board?.kind === 'board' && item.originBoardId !== board.id && (
         <button
           type="button"
           aria-label={en.boards.removeFromBoard}

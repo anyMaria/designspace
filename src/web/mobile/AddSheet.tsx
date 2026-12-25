@@ -32,8 +32,7 @@ async function readable(files: File[]): Promise<File[]> {
   return out;
 }
 
-/** Everything lands on the space that is open (`middle` is the middle of the screen there), and on the
- * Library map. */
+/** Everything lands on the space that is open; `middle` is the middle of the screen there. */
 export function AddSheet({
   platform,
   middle,

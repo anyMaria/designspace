@@ -4,12 +4,13 @@ import type { Platform } from '@/platform/types';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useHistoryStore } from '@/commands/history';
 import { useToastStore } from '@/state/toastStore';
+import { en } from '@/i18n/en';
 import {
   createMoveItemsCommand,
   createStackOrderCommand,
   createTrashCommand,
 } from '@/commands/itemCommands';
-import { createRemoveFromBoardCommand } from '@/commands/boardCommands';
+import { createTakeAwayFromBoardCommand } from '@/commands/boardScopeCommands';
 import { useBoardStore } from '@/state/boardStore';
 import { prefersReducedMotion } from '@/lib/motion';
 import { zoomRange } from '@/design/tokens';
@@ -205,18 +206,21 @@ export function useCanvasShortcuts(engine: Engine | null, platform: Platform): v
           ? useBoardStore.getState().boards.get(currentBoardId)
           : null;
         if (currentBoard?.kind === 'board') {
+          const { command, removed, trashed } = createTakeAwayFromBoardCommand(
+            platform,
+            currentBoard.id,
+            selection,
+          );
+          const undo = () => void useHistoryStore.getState().undo();
           void useHistoryStore
             .getState()
-            .execute(createRemoveFromBoardCommand(platform, currentBoard.id, selection))
+            .execute(command)
             .then(() => {
-              useToastStore
-                .getState()
-                .show(
-                  selection.length > 1
-                    ? `Removed ${selection.length} items from board`
-                    : 'Removed from board',
-                  { onAction: () => void useHistoryStore.getState().undo() },
-                );
+              if (removed === 0) showTrashToast(trashed, undo);
+              else
+                useToastStore
+                  .getState()
+                  .show(en.boards.takenAway(removed + trashed), { onAction: undo });
             });
           return;
         }

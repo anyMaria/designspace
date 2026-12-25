@@ -31,7 +31,12 @@ export function getSync(platform: Platform): SyncEngine | null {
       const fileName = name ?? relPath.split('/').pop() ?? hash;
       await createRow(
         platform,
-        { boardId: plan.primaryBoardId, rect: plan.primaryRects[0], z: plan.primaryZStart },
+        {
+          boardId: plan.primaryBoardId,
+          boardOnly: plan.boardOnly,
+          rect: plan.primaryRects[0],
+          z: plan.primaryZStart,
+        },
         { kind: detectMediaKind(fileName) ?? 'image', relPath, fileName, hash, size, mime: type },
       );
     },

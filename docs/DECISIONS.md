@@ -3227,3 +3227,16 @@ The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
 - **Previews that arrive after their item** get a new URL (`thumbVersion`), because the first request has already failed.
 - `?sync=dev` lets the browser build play the PC for tests (`devSync.ts`). The desktop app never uses it.
 - `@noble/hashes` is pinned: it hashes files piece by piece in the web app, where `crypto.subtle` needs the whole file.
+
+## What is added on a board stays on it (v0.21.0)
+
+- **The plan said otherwise.** Media added on a board also landed on the Library map (plan §2.3). The owner reported it as a
+  bug: a board is a separate place. Now media get `items.origin_board_id`, as notes and swatches always did. The column is
+  already synced, so there is no migration.
+- **Left out of the Library everywhere:** its map, list, search, Inbox, Suggestions and Rediscover, on the PC and the phone.
+- **Things added before v0.21.0 are not moved.** The app can't tell a duplicate the owner wanted from one they didn't.
+  Right-click → **Keep only on this board** cleans up a selection; **Add to Library** does the opposite.
+- **Removing a board-only item from its board** puts it in the Trash, because it would be nowhere otherwise.
+- **Adding something that is already in the library** while a board is open places it on that board.
+- **Undoing "New board"** puts the board in the Trash instead of deleting its row when something belongs to it.
+- What arrives from the phone by itself still goes to the Library.

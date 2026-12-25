@@ -5,7 +5,10 @@ import { useBoardStore } from '@/state/boardStore';
 import { useImportStore } from '@/state/importStore';
 import { useToastStore } from '@/state/toastStore';
 import { useHistoryStore } from '@/commands/history';
+import { createAddToBoardCommand } from '@/commands/boardCommands';
+import { createAddToLibraryCommand } from '@/commands/boardScopeCommands';
 import { createAddItemsCommand, createRestoreItemCommand } from '@/commands/itemCommands';
+import { isInLibrary } from '@/lib/boardScope';
 import { PLACEHOLDER_SIZE } from './fitPlacements';
 import { getIngestQueue } from '@/workers/ingestQueue';
 import { getVideoIngestQueue } from '@/workers/videoIngestQueue';
@@ -33,21 +36,11 @@ import { logger } from '@/lib/logger';
  * objects on both platforms). Both converge here: dedupe, copy the bytes in, write the item +
  * placement rows, enqueue ingest, and land the batch as one selected, one-undo-step addition.
  *
- * §2.3 "When the current space is a Board, new media land on the Board at the drop point *and*
- * on the Library map, in its arrival area": while a board (not the Library map) is open, each
- * imported item gets *two* placement rows — the visible one at the drop point on the current
- * board, and a second, DB-only one on the Library board. The second one can't reuse the live
- * `libraryStore.placements` for collision-avoidance (that map is always scoped to whichever space
- * is currently open, so it holds the *board's* rows here, not the Library's) — `placeBatch`
- * and `nextZ` below take an explicit occupied-rects list instead, and the Library's own is
- * fetched with one extra query (`fetchPlacementSnapshot`) only when it's actually needed. */
+ * New items belong to the space that is open: what is added on a board stays on that board
+ * (`origin_board_id`), and "Add to Library" on its right-click menu brings it into the library.
+ * Until v0.21.0 it also landed on the Library map, which the owner reported as a bug. */
 
 const LIBRARY_BOARD_KIND = 'library';
-// The plan's "arrival area" spirals out from "the last arrival point, or the viewport center if
-// that point is off-screen" (§4.9) — meaningful only while the Library map itself is the visible
-// space. There's no such point to reuse while a board is open instead, so the Library-only half
-// of a board drop simply spirals out from world origin.
-const LIBRARY_ARRIVAL_ORIGIN: DropPoint = { x: 0, y: 0 };
 
 export interface DropPoint {
   x: number;
@@ -127,16 +120,12 @@ export interface BatchPlacementPlan {
   primaryBoardId: string;
   primaryRects: Rect[];
   primaryZStart: number;
-  /** Set only while a board other than the Library is currently open — the Library-map half of
-   * "media dropped on a board also lands on the Library map" (§2.3). */
-  extraBoardId: string | null;
-  extraRects: Rect[];
-  extraZStart: number;
+  /** A board is open: what is added stays on it. */
+  boardOnly: boolean;
 }
 
-/** Resolves where a batch of `count` new items lands: always on whichever space is currently
- * open (`primary*`), and, only when that's an actual board rather than the Library map, also on
- * the Library map itself (`extra*`) — see the module doc comment above. */
+/** Resolves where a batch of `count` new items lands: on the space that is open, or on the Library
+ * map for what arrives by itself. */
 export async function planBatchPlacements(
   platform: Platform,
   dropPoint: DropPoint,
@@ -155,25 +144,11 @@ export async function planBatchPlacements(
   const primaryRects = placeBatch(dropPoint, count, currentSnapshot, opts);
   const primaryZStart = nextZ(currentSnapshot);
 
-  if (primaryBoardId === libraryBoardId) {
-    return {
-      primaryBoardId,
-      primaryRects,
-      primaryZStart,
-      extraBoardId: null,
-      extraRects: [],
-      extraZStart: 0,
-    };
-  }
-
-  const librarySnapshot = await fetchPlacementSnapshot(platform, libraryBoardId);
   return {
     primaryBoardId,
     primaryRects,
     primaryZStart,
-    extraBoardId: libraryBoardId,
-    extraRects: placeBatch(LIBRARY_ARRIVAL_ORIGIN, count, librarySnapshot, opts),
-    extraZStart: nextZ(librarySnapshot),
+    boardOnly: primaryBoardId !== libraryBoardId,
   };
 }
 
@@ -230,12 +205,35 @@ async function findByHash(
   return { id: row.id as string, deletedAt: row.deleted_at as string | null };
 }
 
-function announceDuplicate(
+/** The space that is open doesn't show an item the owner already has: it is only in the library, or
+ * only on another board. Adding it again puts it here too. */
+async function bringHere(platform: Platform, id: string, at: DropPoint): Promise<boolean> {
+  const { items, placements } = useLibraryStore.getState();
+  const item = items.get(id);
+  if (!item || item.deletedAt || placements.has(id)) return false;
+  const libraryId = await findLibraryBoardId(platform);
+  const boardId = useBoardStore.getState().currentBoardId ?? libraryId;
+  if (boardId === libraryId && isInLibrary(item)) return false;
+  const command =
+    boardId === libraryId
+      ? await createAddToLibraryCommand(platform, libraryId, [id], at)
+      : createAddToBoardCommand(platform, boardId, id, at);
+  await useHistoryStore.getState().execute(command);
+  return useLibraryStore.getState().placements.has(id);
+}
+
+async function announceDuplicate(
   platform: Platform,
   id: string,
   deletedAt: string | null,
+  at: DropPoint,
   flyTo?: FlyTo,
-): void {
+): Promise<void> {
+  if (await bringHere(platform, id, at)) {
+    useLibraryStore.getState().setSelection([id]);
+    useToastStore.getState().show(en.boards.alreadyHadIt);
+    return;
+  }
   if (deletedAt) {
     useToastStore.getState().show(en.toasts.alreadyInLibrary, {
       actionLabel: en.toasts.restore,
@@ -274,6 +272,8 @@ export interface NewRow {
 
 export interface PlacementTarget {
   boardId: string;
+  /** The item is on this board only, not in the library. */
+  boardOnly: boolean;
   rect: Rect;
   z: number;
 }
@@ -290,12 +290,12 @@ export async function createRow(
   platform: Platform,
   primary: PlacementTarget,
   row: NewRow,
-  extra?: PlacementTarget,
   family?: NewFontFamily,
 ): Promise<string> {
   const id = newId();
   const now = new Date().toISOString();
   const title = family?.title ?? row.fileName.replace(/\.[^.]+$/, '');
+  const originBoardId = primary.boardOnly ? primary.boardId : null;
   const fontFiles =
     row.kind === 'font'
       ? sortNewFontFiles(
@@ -316,8 +316,8 @@ export async function createRow(
   const statements: DbStatement[] = [
     {
       sql: `INSERT INTO items
-        (id, kind, title, file_path, file_name, file_hash, file_size, mime, status, derived_v, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?)`,
+        (id, kind, title, file_path, file_name, file_hash, file_size, mime, status, derived_v, created_at, updated_at, origin_board_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?)`,
       params: [
         id,
         row.kind,
@@ -329,6 +329,7 @@ export async function createRow(
         row.mime,
         now,
         now,
+        originBoardId,
       ],
     },
     {
@@ -346,22 +347,6 @@ export async function createRow(
       ],
     },
   ];
-  if (extra) {
-    statements.push({
-      sql: `INSERT INTO placements (board_id, item_id, x, y, w, h, z, added_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      params: [
-        extra.boardId,
-        id,
-        extra.rect.x,
-        extra.rect.y,
-        extra.rect.w,
-        extra.rect.h,
-        extra.z,
-        now,
-      ],
-    });
-  }
   if (row.kind === 'font') {
     statements.push({
       sql: 'UPDATE items SET font_family_key = ? WHERE id = ?',
@@ -398,11 +383,9 @@ export async function createRow(
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
+    originBoardId,
     fontFamilyKey: row.kind === 'font' ? (family?.key ?? null) : null,
   };
-  // Only `primary`'s placement goes into the live store — it's the one matching whatever space
-  // is actually open right now. `extra` (the Library-map half of a board drop) is DB-only: it'll
-  // load normally the next time the owner switches to the Library map.
   const placement: Placement = {
     boardId: primary.boardId,
     itemId: id,
@@ -483,7 +466,7 @@ async function existingFamilies(platform: Platform): Promise<Map<string, string>
 async function createFontFamilies(
   platform: Platform,
   fonts: CopiedFont[],
-  targetFor: (index: number) => { primary: PlacementTarget; extra?: PlacementTarget },
+  targetFor: (index: number) => PlacementTarget,
 ): Promise<{ addedIds: string[]; additions: Map<string, NewFontFile[]> }> {
   const metas = await Promise.all(fonts.map((f) => readFontMeta(platform, f)));
   const newFile = (f: CopiedFont, meta: FontMeta | null): NewFontFile => ({
@@ -519,10 +502,9 @@ async function createFontFamilies(
   for (const members of groups.values()) {
     const main = fonts[members[0]];
     const mainMeta = metas[members[0]];
-    const target = targetFor(main.index);
     const id = await createRow(
       platform,
-      target.primary,
+      targetFor(main.index),
       {
         kind: 'font',
         relPath: main.relPath,
@@ -531,7 +513,6 @@ async function createFontFamilies(
         size: main.size,
         mime: main.mime,
       },
-      target.extra,
       {
         title: mainMeta?.family ?? main.fileName.replace(/\.[^.]+$/, ''),
         key: mainMeta ? familyKey(mainMeta) : '',
@@ -547,8 +528,11 @@ async function createFontFamilies(
 async function addFontsToFamilies(
   platform: Platform,
   additions: Map<string, NewFontFile[]>,
+  at: DropPoint,
+  background = false,
 ): Promise<void> {
   for (const [itemId, files] of additions) {
+    if (!background) await bringHere(platform, itemId, at);
     await useHistoryStore.getState().execute(createAddFontFilesCommand(platform, itemId, files));
     const name = useLibraryStore.getState().items.get(itemId)?.title ?? '';
     useToastStore.getState().show(en.toasts.addedStyles(files.length, name));
@@ -585,15 +569,14 @@ export async function importFiles(
   store.begin(supported.length);
 
   let z = plan.primaryZStart;
-  let extraZ = plan.extraZStart;
   const addedIds: string[] = [];
   const fonts: CopiedFont[] = [];
   const seenFontHashes = new Set<string>();
-  const targetFor = (index: number) => ({
-    primary: { boardId: plan.primaryBoardId, rect: plan.primaryRects[index], z: z++ },
-    extra: plan.extraBoardId
-      ? { boardId: plan.extraBoardId, rect: plan.extraRects[index], z: extraZ++ }
-      : undefined,
+  const targetFor = (index: number): PlacementTarget => ({
+    boardId: plan.primaryBoardId,
+    boardOnly: plan.boardOnly,
+    rect: plan.primaryRects[index],
+    z: z++,
   });
 
   for (let i = 0; i < supported.length; i++) {
@@ -607,7 +590,9 @@ export async function importFiles(
       const dup = await findByHash(platform, hash);
       if (dup) {
         if (stored) await platform.media.releaseCopy?.(hash);
-        if (!layout?.background) announceDuplicate(platform, dup.id, dup.deletedAt, flyTo);
+        if (!layout?.background) {
+          await announceDuplicate(platform, dup.id, dup.deletedAt, dropPoint, flyTo);
+        }
       } else if (seenFontHashes.has(hash)) {
         // The same font twice in one batch: the first is enough.
       } else {
@@ -625,20 +610,14 @@ export async function importFiles(
             bytes: bytes?.slice().buffer,
           });
         } else {
-          const target = targetFor(i);
-          const id = await createRow(
-            platform,
-            target.primary,
-            {
-              kind,
-              relPath: result.relPath,
-              fileName: file.name,
-              hash: result.hash,
-              size: result.size,
-              mime: result.mime,
-            },
-            target.extra,
-          );
+          const id = await createRow(platform, targetFor(i), {
+            kind,
+            relPath: result.relPath,
+            fileName: file.name,
+            hash: result.hash,
+            size: result.size,
+            mime: result.mime,
+          });
           addedIds.push(id);
         }
       }
@@ -661,7 +640,7 @@ export async function importFiles(
 
   if (layout?.background) useImportStore.getState().finish();
   else await finishBatch(platform, addedIds);
-  await addFontsToFamilies(platform, additions);
+  await addFontsToFamilies(platform, additions, dropPoint, layout?.background);
 }
 
 /** Files…/Folder… on Tauri: the native dialog only returns paths, and Rust already hashes,
@@ -678,16 +657,15 @@ export async function importPaths(
   useImportStore.getState().begin(paths.length);
 
   let z = plan.primaryZStart;
-  let extraZ = plan.extraZStart;
   const addedIds: string[] = [];
   const fonts: CopiedFont[] = [];
   const seenFontHashes = new Set<string>();
   let additions = new Map<string, NewFontFile[]>();
-  const targetFor = (index: number) => ({
-    primary: { boardId: plan.primaryBoardId, rect: plan.primaryRects[index], z: z++ },
-    extra: plan.extraBoardId
-      ? { boardId: plan.extraBoardId, rect: plan.extraRects[index], z: extraZ++ }
-      : undefined,
+  const targetFor = (index: number): PlacementTarget => ({
+    boardId: plan.primaryBoardId,
+    boardOnly: plan.boardOnly,
+    rect: plan.primaryRects[index],
+    z: z++,
   });
 
   try {
@@ -699,7 +677,13 @@ export async function importPaths(
       const kind = detectMediaKind(fileName) ?? 'image';
       if (result.duplicateOf) {
         const dup = await findByHash(platform, result.hash);
-        announceDuplicate(platform, result.duplicateOf, dup?.deletedAt ?? null, flyTo);
+        await announceDuplicate(
+          platform,
+          result.duplicateOf,
+          dup?.deletedAt ?? null,
+          dropPoint,
+          flyTo,
+        );
       } else if (kind === 'font') {
         if (!seenFontHashes.has(result.hash)) {
           seenFontHashes.add(result.hash);
@@ -713,20 +697,14 @@ export async function importPaths(
           });
         }
       } else {
-        const target = targetFor(i);
-        const id = await createRow(
-          platform,
-          target.primary,
-          {
-            kind,
-            relPath: result.relPath,
-            fileName,
-            hash: result.hash,
-            size: result.size,
-            mime: result.mime,
-          },
-          target.extra,
-        );
+        const id = await createRow(platform, targetFor(i), {
+          kind,
+          relPath: result.relPath,
+          fileName,
+          hash: result.hash,
+          size: result.size,
+          mime: result.mime,
+        });
         addedIds.push(id);
       }
       useImportStore.getState().progress(i + 1);
@@ -741,5 +719,5 @@ export async function importPaths(
   }
 
   await finishBatch(platform, addedIds);
-  await addFontsToFamilies(platform, additions);
+  await addFontsToFamilies(platform, additions, dropPoint);
 }

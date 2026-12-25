@@ -64,6 +64,16 @@ export const en = {
     createFromSelection: 'Create board from selection',
     createFromResults: 'Create board from results',
     removeFromBoard: 'Remove from board',
+    takenAway: (n: number) => (n === 1 ? 'Removed from board' : `Removed ${n} items from board`),
+    addToLibrary: 'Add to Library',
+    addedToLibrary: (n: number) =>
+      n === 1 ? 'Added to your Library' : `Added ${n} items to your Library`,
+    keepOnlyHere: 'Keep only on this board',
+    keptOnlyHere: (n: number) =>
+      n === 1
+        ? 'Now only on this board, not in your Library'
+        : `${n} items are now only on this board, not in your Library`,
+    alreadyHadIt: 'You already had this, so it was added here',
   },
   suggestions: {
     title: 'More like this',

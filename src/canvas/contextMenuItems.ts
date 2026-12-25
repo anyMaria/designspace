@@ -1,3 +1,4 @@
+import { isInLibrary } from '@/lib/boardScope';
 import type { Item } from '@/state/types';
 import { isMediaItem } from '@/lib/itemKinds';
 import { noteColorNames, type NoteColor } from '@/design/tokens';
@@ -21,6 +22,8 @@ export type ContextMenuItemId =
   | 'edit-palette'
   | 'copy-colors'
   | 'create-board'
+  | 'add-to-library'
+  | 'keep-on-board-only'
   | 'remove-from-board'
   | 'make-type-collection'
   | 'add-to-type-collection'
@@ -51,18 +54,35 @@ const isMedia = (i: Item): boolean => isMediaItem(i);
 const isFamily = (i: Item): boolean => i.kind === 'font' && !i.fontCollection;
 const isCollection = (i: Item): boolean => i.kind === 'font' && !!i.fontCollection;
 
+/** On a board: bring what is only here into the library, or keep the library's items only here. */
+function scopeEntries(items: Item[], onBoard: boolean): ContextMenuItemId[] {
+  if (!onBoard || items.length === 0) return [];
+  const out: ContextMenuItemId[] = [];
+  if (items.some((i) => !isInLibrary(i))) out.push('add-to-library');
+  if (items.some(isInLibrary)) out.push('keep-on-board-only');
+  return out;
+}
+
 /** Which right-click entries make sense for what was clicked (Patch 1 · B6), in menu order. */
 /** `cropped`: the single clicked picture has an owner's crop (Patch 2 · C3). */
 export function contextMenuItemIds(
   items: Item[],
-  ctx: { onBoard: boolean; cropped?: boolean; inCollection?: boolean; canFetchLinks?: boolean },
+  ctx: {
+    onBoard: boolean;
+    /** The board that is open. */
+    boardId?: string | null;
+    cropped?: boolean;
+    inCollection?: boolean;
+    canFetchLinks?: boolean;
+  },
 ): ContextMenuItemId[] {
   const ids: ContextMenuItemId[] = [];
   // Notes are written, not collected: a short menu of their own.
   if (items.length > 0 && items.every((i) => i.kind === 'note')) {
     if (items.length === 1) ids.push('edit-note');
     ids.push(...noteColorNames.map((c): ContextMenuItemId => `note-color-${c}`));
-    ids.push('bring-to-front', 'send-to-back', 'move-to-trash');
+    ids.push('bring-to-front', 'send-to-back');
+    ids.push(...scopeEntries(items, ctx.onBoard), 'move-to-trash');
     return ids;
   }
   if (items.length === 1 && items[0]?.kind === 'image') ids.push('copy-image');
@@ -106,7 +126,10 @@ export function contextMenuItemIds(
   }
   if (items.length === 1 && ctx.inCollection) ids.push('remove-from-type-collection');
   ids.push('create-board');
-  if (ctx.onBoard) ids.push('remove-from-board');
+  ids.push(...scopeEntries(items, ctx.onBoard));
+  // What is only on this board can't leave it without going to the Trash.
+  if (ctx.onBoard && items.some((i) => isInLibrary(i) || i.originBoardId !== ctx.boardId))
+    ids.push('remove-from-board');
   ids.push('move-to-trash');
   return ids;
 }

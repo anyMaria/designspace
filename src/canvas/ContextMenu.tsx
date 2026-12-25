@@ -1,3 +1,9 @@
+import { isInLibrary } from '@/lib/boardScope';
+import {
+  createAddToLibraryCommand,
+  createKeepOnBoardOnlyCommand,
+  createTakeAwayFromBoardCommand,
+} from '@/commands/boardScopeCommands';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Popover, Menu } from '@/design/components';
 import { placeMenu } from '@/lib/placeMenu';
@@ -21,10 +27,7 @@ import {
   createTrashCommand,
 } from '@/commands/itemCommands';
 import { createBackToInboxCommand } from '@/commands/itemTermCommands';
-import {
-  createBoardFromItemsCommand,
-  createRemoveFromBoardCommand,
-} from '@/commands/boardCommands';
+import { createBoardFromItemsCommand } from '@/commands/boardCommands';
 import { openEditPalette, openFromPhoto } from '@/features/colorStudio/openStudio';
 import { createCombineIntoPaletteCommand } from '@/commands/paletteCommands';
 import { swatchColorsOf } from '@/lib/palette';
@@ -196,15 +199,32 @@ export function ContextMenu({
     if (!currentBoard) return;
     void useHistoryStore
       .getState()
-      .execute(createRemoveFromBoardCommand(platform, currentBoard.id, ids))
+      .execute(createTakeAwayFromBoardCommand(platform, currentBoard.id, ids).command)
       .then(() => {
-        useToastStore
-          .getState()
-          .show(ids.length > 1 ? `Removed ${ids.length} items from board` : 'Removed from board', {
-            actionLabel: en.toasts.undo,
-            onAction: () => void useHistoryStore.getState().undo(),
-          });
+        useToastStore.getState().show(en.boards.takenAway(ids.length), {
+          actionLabel: en.toasts.undo,
+          onAction: () => void useHistoryStore.getState().undo(),
+        });
       });
+  }
+
+  async function changeScope(toLibrary: boolean): Promise<void> {
+    onClose();
+    const { libraryBoardId, items } = useLibraryStore.getState();
+    if (!currentBoard || !libraryBoardId) return;
+    const moving = ids.filter((id) => {
+      const item = items.get(id);
+      return !!item && isInLibrary(item) !== toLibrary;
+    });
+    const command = toLibrary
+      ? await createAddToLibraryCommand(platform, libraryBoardId, moving)
+      : await createKeepOnBoardOnlyCommand(platform, libraryBoardId, currentBoard.id, moving);
+    await useHistoryStore.getState().execute(command);
+    const text = toLibrary ? en.boards.addedToLibrary : en.boards.keptOnlyHere;
+    useToastStore.getState().show(text(moving.length), {
+      actionLabel: en.toasts.undo,
+      onAction: () => void useHistoryStore.getState().undo(),
+    });
   }
 
   function makePalette(): void {
@@ -455,6 +475,16 @@ export function ContextMenu({
       label: en.boards.createFromSelection,
       onSelect: createBoard,
     },
+    'add-to-library': {
+      id: 'add-to-library',
+      label: en.boards.addToLibrary,
+      onSelect: () => void changeScope(true),
+    },
+    'keep-on-board-only': {
+      id: 'keep-on-board-only',
+      label: en.boards.keepOnlyHere,
+      onSelect: () => void changeScope(false),
+    },
     'remove-from-board': {
       id: 'remove-from-board',
       label: en.boards.removeFromBoard,
@@ -491,6 +521,7 @@ export function ContextMenu({
             aria-label="Item"
             items={contextMenuItemIds(selectedItems, {
               onBoard,
+              boardId: currentBoardId,
               cropped,
               inCollection: !!memberOf,
               canFetchLinks: canFetchLinks(platform),

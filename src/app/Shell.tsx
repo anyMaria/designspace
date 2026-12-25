@@ -1,3 +1,4 @@
+import { isInLibrary } from '@/lib/boardScope';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Search,
@@ -128,7 +129,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
     [selection, items],
   );
   const inboxCount = useMemo(
-    () => [...items.values()].filter((i) => !i.deletedAt && !i.sortedAt).length,
+    () => [...items.values()].filter((i) => !i.deletedAt && !i.sortedAt && isInLibrary(i)).length,
     [items],
   );
 

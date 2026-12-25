@@ -18,7 +18,12 @@ const ORIGIN = { x: 0, y: 0 };
 
 async function spot(platform: Platform): Promise<PlacementTarget> {
   const plan = await planBatchPlacements(platform, ORIGIN, 1, { background: true });
-  return { boardId: plan.primaryBoardId, rect: plan.primaryRects[0], z: plan.primaryZStart };
+  return {
+    boardId: plan.primaryBoardId,
+    boardOnly: plan.boardOnly,
+    rect: plan.primaryRects[0],
+    z: plan.primaryZStart,
+  };
 }
 
 function placementStatement(id: string, at: PlacementTarget, now: string): DbStatement {

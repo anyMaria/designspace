@@ -17,7 +17,7 @@ import { looksLikeImageUrl } from '@/lib/urlDetect';
 import { candidatesOf, importFirstImage } from './linkCover';
 
 /** Link import (§2.3, §2.4): paste/drop a URL, or the Add menu's "Link…" field. Mirrors
- * `importItems.ts`'s placement/undo/"also lands on the Library map" machinery (reused via the
+ * `importItems.ts`'s placement and undo machinery (reused via the
  * exports above) but the row shape and ingest are different — a link has no local original file
  * (`filePath` stays null), and its metadata/cover come from Rust's `net_link_meta`/
  * `net_download_image` rather than a Worker parsing bytes already on disk. */
@@ -34,17 +34,17 @@ async function createLinkRow(
   platform: Platform,
   primary: PlacementTarget,
   url: string,
-  extra?: PlacementTarget,
 ): Promise<string> {
   const id = newId();
   const now = new Date().toISOString();
   const title = safeHostname(url);
+  const originBoardId = primary.boardOnly ? primary.boardId : null;
 
   const statements: DbStatement[] = [
     {
-      sql: `INSERT INTO items (id, kind, title, url, status, derived_v, created_at, updated_at)
-        VALUES (?, 'link', ?, ?, 'pending', 0, ?, ?)`,
-      params: [id, title, url, now, now],
+      sql: `INSERT INTO items (id, kind, title, url, status, derived_v, created_at, updated_at, origin_board_id)
+        VALUES (?, 'link', ?, ?, 'pending', 0, ?, ?, ?)`,
+      params: [id, title, url, now, now, originBoardId],
     },
     {
       sql: `INSERT INTO placements (board_id, item_id, x, y, w, h, z, added_at)
@@ -61,22 +61,6 @@ async function createLinkRow(
       ],
     },
   ];
-  if (extra) {
-    statements.push({
-      sql: `INSERT INTO placements (board_id, item_id, x, y, w, h, z, added_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      params: [
-        extra.boardId,
-        id,
-        extra.rect.x,
-        extra.rect.y,
-        extra.rect.w,
-        extra.rect.h,
-        extra.z,
-        now,
-      ],
-    });
-  }
   await platform.db.batch(statements);
 
   const item: Item = {
@@ -104,6 +88,7 @@ async function createLinkRow(
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
+    originBoardId,
     url,
     coverPath: null,
     linkMeta: null,
@@ -235,24 +220,18 @@ async function tryImportAsImage(
   platform: Platform,
   url: URL,
   primary: PlacementTarget,
-  extra?: PlacementTarget,
 ): Promise<string | null> {
   if (!looksLikeImageUrl(url)) return null;
   try {
     const result = await platform.media.importUrl(url.toString());
-    const id = await createRow(
-      platform,
-      primary,
-      {
-        kind: 'image',
-        relPath: result.relPath,
-        fileName: fileNameFromUrl(url),
-        hash: result.hash,
-        size: result.size,
-        mime: result.mime,
-      },
-      extra,
-    );
+    const id = await createRow(platform, primary, {
+      kind: 'image',
+      relPath: result.relPath,
+      fileName: fileNameFromUrl(url),
+      hash: result.hash,
+      size: result.size,
+      mime: result.mime,
+    });
     const item = useLibraryStore.getState().items.get(id);
     if (item) useLibraryStore.getState().upsertItem({ ...item, sourceUrl: url.toString() });
     await platform.db.execute('UPDATE items SET source_url = ? WHERE id = ?', [url.toString(), id]);
@@ -284,22 +263,20 @@ export async function importLink(
   const plan = await planBatchPlacements(platform, dropPoint, 1);
   const primary = {
     boardId: plan.primaryBoardId,
+    boardOnly: plan.boardOnly,
     rect: plan.primaryRects[0],
     z: plan.primaryZStart,
   };
-  const extra = plan.extraBoardId
-    ? { boardId: plan.extraBoardId, rect: plan.extraRects[0], z: plan.extraZStart }
-    : undefined;
 
   if (!offline && platform.net.enabled()) {
-    const imageId = await tryImportAsImage(platform, url, primary, extra);
+    const imageId = await tryImportAsImage(platform, url, primary);
     if (imageId) {
       await finishBatch(platform, [imageId]);
       return;
     }
   }
 
-  const id = await createLinkRow(platform, primary, url.toString(), extra);
+  const id = await createLinkRow(platform, primary, url.toString());
   await finishBatch(platform, [id]);
 
   // A phone never visits the page: the link stays "pending" and the PC does it.

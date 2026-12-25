@@ -173,4 +173,23 @@ describe('description entries', () => {
     expect(two).toContain('align-distribute-x');
     expect(two).toContain('align-same-width');
   });
+
+  it('offers to move things between a board and the library', () => {
+    const here = item({ originBoardId: 'b1' });
+    const shared = item({ id: 'b', originBoardId: null });
+    const ids = (items: Item[], boardId: string | null): string[] =>
+      contextMenuItemIds(items, { onBoard: boardId !== null, boardId });
+    expect(ids([here], 'b1')).toContain('add-to-library');
+    expect(ids([here], 'b1')).not.toContain('keep-on-board-only');
+    expect(ids([shared], 'b1')).toContain('keep-on-board-only');
+    expect(ids([shared], 'b1')).not.toContain('add-to-library');
+    expect(ids([shared], null)).not.toContain('keep-on-board-only');
+  });
+
+  it('has no "remove from board" for what belongs to that board only', () => {
+    const here = item({ originBoardId: 'b1' });
+    const ids = contextMenuItemIds([here], { onBoard: true, boardId: 'b1' });
+    expect(ids).not.toContain('remove-from-board');
+    expect(ids).toContain('move-to-trash');
+  });
 });
