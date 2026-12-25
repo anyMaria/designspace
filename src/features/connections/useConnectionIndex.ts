@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { buildConnectionIndex, type ConnectionIndex } from '@/lib/connections';
+import { pageConnections } from '@/lib/pages';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useTermStore } from '@/state/termStore';
 import { useManualConnectionsStore } from '@/state/manualConnectionsStore';
@@ -13,7 +14,12 @@ export function useConnectionIndex(enabled: boolean): ConnectionIndex | null {
   const connections = useManualConnectionsStore((s) => s.connections);
   return useMemo(
     () =>
-      enabled ? buildConnectionIndex(items.values(), itemTerms, terms, connections.values()) : null,
+      enabled
+        ? buildConnectionIndex(items.values(), itemTerms, terms, [
+            ...connections.values(),
+            ...pageConnections(items.values()),
+          ])
+        : null,
     [enabled, items, itemTerms, terms, connections],
   );
 }

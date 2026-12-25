@@ -3,13 +3,16 @@ mod background;
 mod backups;
 mod db;
 mod dialogs;
+mod downloads;
 mod error;
 mod export;
 mod library;
 mod machine_settings;
 mod media;
 mod media_protocol;
+mod myjd;
 mod net;
+mod quick_window;
 mod state;
 mod sync;
 
@@ -35,7 +38,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(AppState::default())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(background::KeepRunning::default())
+        .manage(quick_window::QuickWindow::default())
+        .manage(myjd::JdSession::default())
         .on_window_event(background::on_window_event)
         .invoke_handler(tauri::generate_handler![
             library::library_create,
@@ -81,6 +87,19 @@ pub fn run() {
             sync::sync_request,
             sync::sync_pick_up,
             background::set_keep_running,
+            downloads::net_download_file,
+            downloads::jd_account,
+            downloads::jd_sign_in,
+            downloads::jd_refresh,
+            downloads::jd_sign_out,
+            downloads::jd_add,
+            downloads::jd_status,
+            downloads::jd_start,
+            downloads::jd_collect,
+            downloads::jd_forget,
+            quick_window::set_quick_window,
+            quick_window::shortcut::set_quick_shortcut,
+            quick_window::clipboard_count,
         ]);
 
     let builder = media_protocol::register(builder);

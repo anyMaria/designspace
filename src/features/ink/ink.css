@@ -1,0 +1,92 @@
+.ds-ink-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1) var(--space-3);
+  max-width: calc(100vw - var(--space-5));
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-panel);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-float);
+  /* A resting hand must not select the labels. */
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* Between the minimap and the panel. */
+.ds-dock-place .ds-ink-bar {
+  width: max-content;
+  max-width: max(500px, calc(100vw - 720px));
+}
+.ds-ink-bar__group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.ds-ink-bar__group--last {
+  gap: var(--space-3);
+}
+.ds-ink-bar__color,
+.ds-ink-bar__width {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 3px solid var(--surface-1);
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.ds-ink-bar__color {
+  box-shadow: 0 0 0 1px var(--surface-3);
+}
+.ds-ink-bar__color[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--text-1);
+}
+.ds-ink-bar__width {
+  display: grid;
+  place-items: center;
+}
+.ds-ink-bar__width > span {
+  width: 18px;
+  border-radius: 6px;
+  background: var(--text-2);
+}
+.ds-ink-bar__width[aria-pressed='true'] {
+  background: var(--surface-3);
+}
+.ds-ink-bar__width[aria-pressed='true'] > span {
+  background: var(--text-1);
+}
+
+.ds-drawing {
+  position: relative;
+  margin: var(--space-3) 0;
+  overflow: hidden;
+  border-radius: var(--radius-input);
+  background: var(--surface-1);
+}
+.ds-drawing > canvas {
+  display: block;
+  width: 100%;
+  /* A finger scrolls the page; the Pencil is stopped from doing so in code. */
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.ds-drawing[data-fingers] > canvas {
+  touch-action: none;
+}
+/* Under the drawing, never over it. */
+.ds-drawing .ds-ink-bar {
+  max-width: none;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ds-drawing__bar {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: flex;
+  gap: var(--space-1);
+}

@@ -19,6 +19,8 @@ import {
   createSetItemTypeCommand,
 } from '@/commands/itemTermCommands';
 import { createRemoveConnectionCommand } from '@/commands/connectionCommands';
+import { MentionedIn } from '@/features/notebook/PageChips';
+import { PartField } from '@/features/series/PartField';
 import { FontCardSection } from './FontCardSection';
 import { isFontCollection } from '@/lib/fontFamily';
 import { openFromPhoto } from '@/features/colorStudio/openStudio';
@@ -189,6 +191,8 @@ export function DetailsPanel({
         onBlur={(e) => setField('title', e.target.value)}
       />
 
+      <PartField item={item} />
+
       {item.kind === 'font' && !isFontCollection(item) && (
         <FontCardSection platform={platform} item={item} />
       )}
@@ -271,6 +275,8 @@ export function DetailsPanel({
           newWordLabel={FACET_NEW_WORD.tag}
         />
       </Field>
+
+      <MentionedIn id={item.id} />
 
       {!phone && (
         <Field label={en.connections.myConnections}>

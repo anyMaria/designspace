@@ -47,7 +47,10 @@ pub(crate) fn guess_mime(name: &str, bytes: &[u8]) -> String {
     .to_string()
 }
 
-fn find_duplicate(conn: &Connection, hash: &str) -> rusqlite::Result<Option<(String, String)>> {
+pub(crate) fn find_duplicate(
+    conn: &Connection,
+    hash: &str,
+) -> rusqlite::Result<Option<(String, String)>> {
     conn.query_row(
         "SELECT id, file_path FROM (
              SELECT id, file_path, deleted_at, created_at FROM items WHERE file_hash = ?1
@@ -120,7 +123,7 @@ const SUPPORTED_EXTENSIONS: &[&str] = &[
     "ttf", "otf", "woff", "woff2",
 ];
 
-fn is_supported(path: &Path) -> bool {
+pub(crate) fn is_supported(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .map(|e| SUPPORTED_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
@@ -296,7 +299,7 @@ fn current_library_id(state: &State<'_, AppState>) -> AppResult<String> {
         .ok_or_else(|| AppError::new("no_library", "No library is open"))
 }
 
-const IMAGE_EXTENSIONS: [&str; 7] = ["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp"];
+pub(crate) const IMAGE_EXTENSIONS: [&str; 7] = ["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp"];
 const MAX_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Pure, unit-tested: only the picture formats the Color studio reads.

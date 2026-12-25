@@ -5,7 +5,7 @@ Designspace is a personal, local-first **Windows desktop app** for collecting vi
 ## Read first
 1. `docs/IMPLEMENTATION_PLAN.md`: the full spec, architecture, data model and milestones. **It is the source of truth.**
 2. `docs/DECISIONS.md`: decisions and deviations made during the build. Append to it (it's created in Milestone 0).
-3. `docs/PATCH_3_PLAN.md`: the current work (Patch 3, after the owner's review of v0.15.1). When a conversation is about Patch 3, follow it task by task. Earlier rounds: `docs/PATCH_1_PLAN.md`, `docs/PATCH_2_PLAN.md`.
+3. `docs/PATCH_4_PLAN.md`: the current work (Patch 4, the creative playground). Earlier rounds: `docs/PATCH_1_PLAN.md`, `docs/PATCH_2_PLAN.md`, `docs/PATCH_3_PLAN.md`.
 4. `docs/SYNC_PLAN.md`: the phone and iPad app and how syncing works. Read it before touching `src/sync`, `src/web` or `cloud`.
 
 ## Stack
@@ -25,7 +25,7 @@ Tauri 2 (Rust, WebView2) · React + TypeScript (strict) + Vite · Zustand · Pix
 ## Non-negotiables
 - **Local and private.**
   - No accounts, no telemetry, no background network. The webview never reaches the internet (strict CSP).
-  - On the PC, network access happens only in the Rust `net_*` commands, after an explicit owner action, and in the Rust `sync_*` commands once the owner has connected their own Cloudflare account. Never in Offline mode.
+  - On the PC, network access happens only in the Rust `net_*` commands, after an explicit owner action, in the Rust `jd_*` commands once the owner has signed in to MyJDownloader, and in the Rust `sync_*` commands once the owner has connected their own Cloudflare account. Never in Offline mode.
   - The web app talks only to the server it came from. The repository is public: no keys, addresses or library data in it.
 - **Originals are sacred.** Import copies files in. Never modify them. Purging sends them to the Recycle Bin.
 - **An original is never lost in sync.** A device lets go of one only after the PC has it in the library folder and its SHA-256 matches.

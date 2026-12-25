@@ -3227,3 +3227,59 @@ The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
 - **Previews that arrive after their item** get a new URL (`thumbVersion`), because the first request has already failed.
 - `?sync=dev` lets the browser build play the PC for tests (`devSync.ts`). The desktop app never uses it.
 - `@noble/hashes` is pinned: it hashes files piece by piece in the web app, where `crypto.subtle` needs the whole file.
+
+## What is added on a board stays on it (v0.21.0)
+
+- **The plan said otherwise.** Media added on a board also landed on the Library map (plan §2.3). The owner reported it as a
+  bug: a board is a separate place. Now media get `items.origin_board_id`, as notes and swatches always did. The column is
+  already synced, so there is no migration.
+- **Left out of the Library everywhere:** its map, list, search, Inbox, Suggestions and Rediscover, on the PC and the phone.
+- **Things added before v0.21.0 are not moved.** The app can't tell a duplicate the owner wanted from one they didn't.
+  Right-click → **Keep only on this board** cleans up a selection; **Add to Library** does the opposite.
+- **Removing a board-only item from its board** puts it in the Trash, because it would be nowhere otherwise.
+- **Adding something that is already in the library** while a board is open places it on that board.
+- **Undoing "New board"** puts the board in the Trash instead of deleting its row when something belongs to it.
+- What arrives from the phone by itself still goes to the Library.
+
+## Patch 4 · Part 1: Quick add and videos from links (v0.22.0)
+
+- **MyJDownloader's service is a second background connection.** The owner asked for it and signs in once. Requests go
+  through Rust, only while files of a link are being fetched or Settings is open, and never in Offline mode. Links the owner
+  adds are sent to it encrypted, as its protocol requires.
+- **The clipboard is watched only while "Collect while I copy" is on.** Windows' counter of copies is read; the contents are
+  read only after it changed.
+- **A post that answers with a sign-in page** keeps its own address and title instead of the sign-in page's.
+- **Downloads go on after a restart:** `link_meta.files = 'wanted'` marks the link; the job's id is the link's.
+- **Not tested with a real JDownloader or real Instagram links.** The protocol is checked against `myjdapi`'s values.
+
+## Patch 4 · Part 2: series templates (v0.23.0)
+
+- **One migration (007) holds the tables of parts 2, 3 and 4**, so there is one update of the database and of syncing.
+- **After an update a device reads everything from Cloudflare once more** (`SyncEngine.readAgainAfterUpdate`). A device on
+  the old version skips tables and fields it doesn't know and moves on; without this it would never see them.
+- **A series keeps its own copy of its template**, with the text of a part stored by field id. Removing a field hides its
+  text, and undo shows it again.
+- **Stacks are only on the Library map.** On a board the parts are what the owner is working with, so they stay apart.
+- **File names that differ only in capitals and extension** (`QuickAdd.tsx`, `quickAdd.ts`) break the build on Windows.
+  `src/test/fileNames.test.ts` looks for them.
+
+## Patch 4 · Part 3: the notebook (v0.24.0)
+
+- **Pages are notes, not a new kind of item**, so nothing that knows notes had to learn about them. Opening one for editing
+  anywhere (`noteEditStore.open`) opens the notebook.
+- **Pictures that are taken off a page** go to the Trash when the page is closed on the device where that happened, and only
+  when no other page has them. A device never tidies up by itself: a page that hasn't arrived yet could still need them.
+- **Connections of a page are read from its text** and not stored, so they can't disagree with it.
+- **Card text is cut at 40 lines**, because Pixi draws a card's text as one picture.
+- **TipTap stays at 3.31.3** with the packages that match it. Moving all of it to a newer version is its own change.
+
+## Patch 4 · Part 4: writing with Apple Pencil (v0.25.0)
+
+- **"Disable it easily when I don't need to see it"** is read as one button that hides all writing on this device. The writing
+  itself stays, and other devices keep showing it.
+- **Writing is drawn on its own canvas over the map**, not in Pixi: `perfect-freehand` gives an outline, which Canvas 2D fills
+  as it is. When drawing all of it takes long, a moving map takes the picture of it along and draws it again once it is still.
+- **Writing is always above the cards** and isn't attached to them. Moving a card leaves the writing where it is.
+- **The Pencil starts writing by itself on boards only.** On the Library map it stays a pointer until the pen is chosen.
+- **Not tested with a real Apple Pencil.** Pen, finger and mouse were tested with simulated events in Chromium. Safari's way of
+  telling a Pencil from a finger (`touchType`) was not tried on a device.

@@ -7,6 +7,8 @@ import { useConnectionsBinding } from '@/canvas/useConnectionsBinding';
 import { useEngineBindings } from '@/canvas/useEngineBindings';
 import { useManualConnectionsBinding } from '@/canvas/useManualConnectionsBinding';
 import { IconButton } from '@/design/components';
+import { openStack } from '@/features/series/openSeries';
+import { InkBar, InkButtons, useInkBoard } from '@/features/ink/InkControls';
 import { en } from '@/i18n/en';
 import { useBoardStore } from '@/state/boardStore';
 import { useLibraryStore } from '@/state/libraryStore';
@@ -32,6 +34,7 @@ export function MapScreen({
   const selection = useLibraryStore((s) => s.selection);
   useEngineBindings(engine, platform);
   useConnectionsBinding(engine);
+  useInkBoard(engine, platform);
   useManualConnectionsBinding(engine, platform);
 
   useEffect(() => {
@@ -40,7 +43,7 @@ export function MapScreen({
   }, [engine, onReady]);
   useEffect(() => {
     if (!engine) return;
-    return engine.on('dblclick', (id) => id && onOpen(id));
+    return engine.on('dblclick', (id) => id && !openStack(id) && onOpen(id));
   }, [engine, onOpen]);
   useEffect(() => {
     // The cards arrive with the first frame.
@@ -56,6 +59,7 @@ export function MapScreen({
       <header className="ds-m-bar">
         <IconButton icon={<ArrowLeft size={20} />} label={en.mobile.back} onClick={onBack} />
         <span className="ds-m-bar__title">{name}</span>
+        <InkButtons />
         <IconButton
           icon={<Maximize2 size={20} />}
           label={en.mobile.showAll}
@@ -65,6 +69,9 @@ export function MapScreen({
       </header>
       <div className="ds-m-map">
         <CanvasView tool="select" wheelMode="zoom" onEngineReady={setEngine} />
+        <div className="ds-m-ink">
+          <InkBar platform={platform} />
+        </div>
         {selected && (
           <ItemActionsBar platform={platform} engine={engine} itemId={selected} onOpen={onOpen} />
         )}

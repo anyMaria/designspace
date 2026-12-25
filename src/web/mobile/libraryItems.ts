@@ -1,15 +1,16 @@
+import { isInLibrary } from '@/lib/boardScope';
 import { useMemo } from 'react';
 import { useSearchResults } from '@/features/search/useSearchResults';
 import { useLibraryStore } from '@/state/libraryStore';
 import type { Item } from '@/state/types';
 
-/** Newest first. A note that belongs to a board only shows there, as on the PC. */
+/** Newest first. What belongs to a board only shows there, as on the PC. */
 export function useLibraryItems(): Item[] {
   const items = useLibraryStore((s) => s.items);
   return useMemo(
     () =>
       [...items.values()]
-        .filter((i) => !i.deletedAt && !i.originBoardId)
+        .filter((i) => !i.deletedAt && isInLibrary(i))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     [items],
   );

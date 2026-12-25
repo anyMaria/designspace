@@ -1,8 +1,11 @@
+import { isInLibrary } from '@/lib/boardScope';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Search,
   Star,
   Shuffle,
+  ListVideo,
+  NotebookPen,
   Waypoints,
   MousePointer2,
   Hand,
@@ -11,6 +14,7 @@ import {
   Download,
   Fullscreen,
   Minimize,
+  PictureInPicture2,
 } from 'lucide-react';
 import type { Platform, LibraryInfo } from '@/platform';
 import { useUiStore } from '@/state/uiStore';
@@ -42,6 +46,15 @@ import { useListDragToBoard } from '@/features/list/useListDragToBoard';
 import { AddMenu } from '@/features/import/AddMenu';
 import { DropOverlay } from '@/features/import/DropOverlay';
 import { ImportProgressCard } from '@/features/import/ImportProgressCard';
+import { DownloadsCard } from '@/features/downloads/DownloadsCard';
+import { QuickAdd } from '@/features/quickAdd/QuickAdd';
+import { setQuickAdd } from '@/features/quickAdd/addData';
+import { SeriesView } from '@/features/series/SeriesView';
+import { usePlaygroundStore } from '@/state/playgroundStore';
+import { useInkUiStore } from '@/state/inkUiStore';
+import { InkBar, InkButtons, useInkBoard } from '@/features/ink/InkControls';
+import { NotebookView } from '@/features/notebook/NotebookView';
+import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
 import { ToastHost } from '@/features/toasts/ToastHost';
 import { useAddMenuStore } from '@/state/addMenuStore';
 import { DetailsPanel } from '@/features/details/DetailsPanel';
@@ -128,7 +141,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
     [selection, items],
   );
   const inboxCount = useMemo(
-    () => [...items.values()].filter((i) => !i.deletedAt && !i.sortedAt).length,
+    () => [...items.values()].filter((i) => !i.deletedAt && !i.sortedAt && isInLibrary(i)).length,
     [items],
   );
 
@@ -148,6 +161,10 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
 
   useEngineBindings(engine, platform);
   useCanvasShortcuts(engine, platform);
+  useInkBoard(engine, platform);
+  // Writing needs the middle of an empty board, where the hint is.
+  const writing = useInkUiStore((s) => s.tool !== null);
+  const hasInk = usePlaygroundStore((s) => s.ink.size > 0) || writing;
   const { dragOver } = useDropAndPaste(engine, platform);
   useListDragToBoard(engine, platform);
   const { menu: contextMenu, close: closeContextMenu } = useContextMenu(engine);
@@ -204,7 +221,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
                 }
               />
             ) : (
-              <EmptyState title={en.emptyStates.board} />
+              !hasInk && <EmptyState title={en.emptyStates.board} />
             )}
           </div>
         </div>
@@ -239,6 +256,18 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
           </button>
         )}
         <IconButton
+          icon={<NotebookPen size={20} strokeWidth={1.75} />}
+          label={en.notebook.open}
+          tooltipPlacement="bottom"
+          onClick={() => usePlaygroundUiStore.getState().openNotebook()}
+        />
+        <IconButton
+          icon={<ListVideo size={20} strokeWidth={1.75} />}
+          label={en.series.open}
+          tooltipPlacement="bottom"
+          onClick={() => usePlaygroundUiStore.getState().openSeries()}
+        />
+        <IconButton
           icon={<Shuffle size={20} strokeWidth={1.75} />}
           label={en.rediscover}
           shortcut="R"
@@ -271,6 +300,15 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
             shortcut="F11"
             tooltipPlacement="bottom"
             onClick={() => void toggleFullscreen(platform)}
+          />
+        )}
+        {platform.kind !== 'web' && (
+          <IconButton
+            icon={<PictureInPicture2 size={20} strokeWidth={1.75} />}
+            label={en.quickAdd.open}
+            shortcut="Ctrl+Shift+Space"
+            tooltipPlacement="bottom"
+            onClick={() => void setQuickAdd(platform, true)}
           />
         )}
         <IconButton
@@ -312,6 +350,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
         }}
       >
         <SuggestionsTray platform={platform} />
+        <InkBar platform={platform} />
         <Dock>
           <AddMenu platform={platform} engine={engine} />
           <IconButton
@@ -368,6 +407,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
             active={tool === 'hand'}
             onClick={() => setTool('hand')}
           />
+          <InkButtons />
           <DockDivider />
           <ZoomMenu engine={engine} />
         </Dock>
@@ -474,10 +514,16 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
       )}
 
       {dragOver && <DropOverlay />}
-      <ImportProgressCard />
+      <div className="ds-progress-cards">
+        <DownloadsCard />
+        <ImportProgressCard />
+      </div>
       <AlignBar engine={engine} platform={platform} />
       <FullscreenExitPill platform={platform} />
+      <SeriesView platform={platform} engine={engine} />
+      <NotebookView platform={platform} engine={engine} />
       <ToastHost />
+      <QuickAdd platform={platform} engine={engine} libraryBoardId={libraryBoardId} />
       {contextMenu && (
         <ContextMenu
           state={contextMenu}

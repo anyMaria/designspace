@@ -2,6 +2,7 @@
 //! and an icon next to the clock brings it back or really quits. Off unless the owner turns it on.
 
 use crate::error::AppResult;
+use crate::quick_window::{self, QuickWindow};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -23,6 +24,17 @@ pub fn show_window(app: &AppHandle) {
 
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
     if let WindowEvent::CloseRequested { api, .. } = event {
+        // The size to remember is the app's own, not that of Quick add: get it back first.
+        if window.state::<QuickWindow>().is_on() {
+            api.prevent_close();
+            let window = window.clone();
+            tauri::async_runtime::spawn(async move {
+                if quick_window::set(window.app_handle(), false).is_ok() {
+                    let _ = window.close();
+                }
+            });
+            return;
+        }
         if window.state::<KeepRunning>().0.load(Ordering::Relaxed) {
             api.prevent_close();
             let _ = window.hide();

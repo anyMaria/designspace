@@ -1,6 +1,6 @@
 import type { DbStatement, Platform } from '@/platform/types';
 import { noteGeometry } from '@/design/tokens';
-import { enrichLink } from '@/features/import/importLink';
+import { enrichNewLink } from '@/features/import/importLink';
 import {
   importFiles,
   planBatchPlacements,
@@ -18,7 +18,12 @@ const ORIGIN = { x: 0, y: 0 };
 
 async function spot(platform: Platform): Promise<PlacementTarget> {
   const plan = await planBatchPlacements(platform, ORIGIN, 1, { background: true });
-  return { boardId: plan.primaryBoardId, rect: plan.primaryRects[0], z: plan.primaryZStart };
+  return {
+    boardId: plan.primaryBoardId,
+    boardOnly: plan.boardOnly,
+    rect: plan.primaryRects[0],
+    z: plan.primaryZStart,
+  };
 }
 
 function placementStatement(id: string, at: PlacementTarget, now: string): DbStatement {
@@ -84,7 +89,7 @@ export async function addText(platform: Platform, text: string): Promise<string>
     ]),
   );
   // Only the PC may go and look at the page; from a phone it travels as "pending".
-  if (url && platform.net.enabled()) void enrichLink(platform, id, url);
+  if (url && platform.net.enabled()) void enrichNewLink(platform, id, url);
   return id;
 }
 

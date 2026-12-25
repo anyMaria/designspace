@@ -5,7 +5,7 @@ import { useBoardStore } from '@/state/boardStore';
 import { useImportStore } from '@/state/importStore';
 import { useToastStore } from '@/state/toastStore';
 import { useHistoryStore } from '@/commands/history';
-import type { DbRow, DbStatement, Platform } from '@/platform/types';
+import type { DbRow, Platform } from '@/platform/types';
 
 const enqueueImage = vi.fn();
 const enqueueVideo = vi.fn();
@@ -235,24 +235,37 @@ describe('importFiles', () => {
     expect(enqueuePdf).not.toHaveBeenCalled();
   });
 
-  it('also lands on the Library map when dropped while a board is open (§2.3)', async () => {
+  it('stays on the board that is open, out of the library', async () => {
     useBoardStore.setState({ currentBoardId: 'board-1' });
     const platform = makePlatform();
     await importFiles(platform, [makeFile('sunset.png')], { x: 500, y: 500 });
 
-    // The live store (scoped to the currently open space) only shows the board's own placement.
-    const placements = [...useLibraryStore.getState().placements.values()];
-    expect(placements).toHaveLength(1);
+    const { placements, items } = useLibraryStore.getState();
+    expect(placements.size).toBe(1);
     // findFreeSpot centers the placeholder on the drop point, not its top-left corner.
-    expect(placements[0]).toMatchObject({ boardId: 'board-1', x: 340, y: 340 });
+    expect([...placements.values()][0]).toMatchObject({ boardId: 'board-1', x: 340, y: 340 });
+    expect([...items.values()][0].originBoardId).toBe('board-1');
 
-    // A second, DB-only placement row was written for the Library board too.
-    const batchCall = (platform.db.batch as ReturnType<typeof vi.fn>).mock
-      .calls[0][0] as DbStatement[];
-    const placementInserts = batchCall.filter((s) => s.sql.includes('INSERT INTO placements'));
-    expect(placementInserts).toHaveLength(2);
-    expect(placementInserts[0].params?.[0]).toBe('board-1');
-    expect(placementInserts[1].params?.[0]).toBe('lib-board');
+    const statements = vi.mocked(platform.db.batch).mock.calls[0][0];
+    const inserts = statements.filter((s) => s.sql.includes('INSERT INTO placements'));
+    expect(inserts.map((s) => s.params?.[0])).toEqual(['board-1']);
+  });
+
+  it('puts a picture the owner already has on the open board instead of only saying so', async () => {
+    useBoardStore.setState({ currentBoardId: 'lib-board' });
+    const first = makePlatform();
+    await importFiles(first, [makeFile('sunset.png')], { x: 0, y: 0 });
+    const [id] = useLibraryStore.getState().items.keys();
+
+    useBoardStore.setState({ currentBoardId: 'board-1' });
+    useLibraryStore.getState().setPlacements([]);
+    const platform = makePlatform();
+    platform.db.select = selectReturningDuplicate({ id, deleted_at: null });
+    await importFiles(platform, [makeFile('sunset.png')], { x: 0, y: 0 });
+
+    expect(useLibraryStore.getState().items.size).toBe(1);
+    expect(useLibraryStore.getState().placements.get(id)?.boardId).toBe('board-1');
+    expect(useLibraryStore.getState().items.get(id)?.originBoardId ?? null).toBeNull();
   });
 
   it('does not duplicate onto the Library map while the Library map itself is open', async () => {

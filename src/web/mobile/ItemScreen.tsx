@@ -1,9 +1,12 @@
+import { createAddToLibraryCommand } from '@/commands/boardScopeCommands';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ExternalLink,
   LayoutGrid,
+  Images,
   Link2,
+  ListVideo,
   Pencil,
   Play,
   Star,
@@ -27,6 +30,7 @@ import { kindLabelOf } from '@/lib/kindMeta';
 import { useFocusStore } from '@/state/focusStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useManualConnectionsStore } from '@/state/manualConnectionsStore';
+import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
 import { useToastStore } from '@/state/toastStore';
 import type { Item } from '@/state/types';
 import { BoardSheet } from './BoardSheet';
@@ -76,6 +80,13 @@ export function ItemScreen({
       if (!next.delete(boardId)) next.add(boardId);
       return next;
     });
+  }
+
+  async function addToLibrary(): Promise<void> {
+    const libraryId = useLibraryStore.getState().libraryBoardId;
+    if (!libraryId) return;
+    await run(await createAddToLibraryCommand(platform, libraryId, [item.id]));
+    useToastStore.getState().show(en.boards.addedToLibrary(1));
   }
 
   async function connect(otherId: string): Promise<void> {
@@ -170,6 +181,21 @@ export function ItemScreen({
             <button type="button" onClick={() => setSheet('boards')}>
               <LayoutGrid aria-hidden />
               {t.addToBoard}
+            </button>
+          )}
+          {item.originBoardId && !isNote && item.kind !== 'swatch' && (
+            <button type="button" onClick={() => void addToLibrary()}>
+              <Images aria-hidden />
+              {en.boards.addToLibrary}
+            </button>
+          )}
+          {!isNote && item.kind !== 'swatch' && !item.partId && (
+            <button
+              type="button"
+              onClick={() => usePlaygroundUiStore.getState().openSeries(null, [item.id])}
+            >
+              <ListVideo aria-hidden />
+              {en.series.addTo}
             </button>
           )}
           <button type="button" onClick={() => void trash()}>

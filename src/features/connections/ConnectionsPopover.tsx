@@ -1,3 +1,4 @@
+import { belongsHere } from '@/lib/boardScope';
 import { useEffect, useMemo } from 'react';
 import { useConnectionsUiStore } from '@/state/connectionsUiStore';
 import { criterionColors } from '@/design/tokens';
@@ -48,13 +49,15 @@ export function ConnectionsPopover() {
   const showAllOverLimit = useConnectionsUiStore((s) => s.showAllOverLimit);
 
   const items = useLibraryStore((s) => s.items);
+  const placements = useLibraryStore((s) => s.placements);
   const index = useConnectionIndex(isOpen);
   const summary = useMemo(() => {
     if (!index) return null;
     const visible: string[] = [];
-    for (const item of items.values()) if (!item.deletedAt) visible.push(item.id);
+    for (const item of items.values())
+      if (!item.deletedAt && belongsHere(item, placements)) visible.push(item.id);
     return connectionSummary(visible, activeCriteria, index);
-  }, [index, items, activeCriteria]);
+  }, [index, items, placements, activeCriteria]);
 
   useEscape(isOpen, () => useConnectionsUiStore.getState().close(), { allowWhileTyping: true });
 

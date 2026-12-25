@@ -42,6 +42,29 @@ function tag(d: FakeDevice, item: string, term: string): void {
     NOW,
   ]);
 }
+function addSeries(d: FakeDevice, id: string, part: string): void {
+  d.raw.run(
+    "INSERT INTO series (id, name, template, created_at, updated_at) VALUES (?, 'S', '{}', ?, ?)",
+    [id, NOW, NOW],
+  );
+  addPart(d, id, part);
+}
+function addPart(d: FakeDevice, series: string, id: string): void {
+  d.raw.run('INSERT INTO series_parts (id, series_id, sort, created_at) VALUES (?, ?, 1, ?)', [
+    id,
+    series,
+    NOW,
+  ]);
+}
+function addNotebook(d: FakeDevice, id: string): void {
+  d.raw.run('INSERT INTO notebooks (id, created_at, updated_at) VALUES (?, ?, ?)', [id, NOW, NOW]);
+}
+function write(d: FakeDevice, board: string, id: string): void {
+  d.raw.run(
+    "INSERT INTO ink (id, board_id, tool, color, width, points, created_at) VALUES (?, ?, 'pen', '#fff', 3, '[1,2,0.5]', ?)",
+    [id, board, NOW],
+  );
+}
 const column = (d: FakeDevice, sql: string): unknown[] =>
   (d.raw.exec(sql)[0]?.values ?? []).map((r) => r[0]);
 
@@ -75,7 +98,16 @@ async function settle(...devices: FakeDevice[]): Promise<void> {
 
 describe('capture', () => {
   it('has the same triggers in the migration as in the schema', () => {
-    expect(readFileSync('src/db/migrations/006_sync.sql', 'utf8')).toContain(triggersSql());
+    const shipped = readFileSync('src/db/migrations/006_sync.sql', 'utf8');
+    const newest = readFileSync('src/db/migrations/007_playground.sql', 'utf8');
+    for (const trigger of triggersSql().split('\n\n')) {
+      const name = trigger.split(' ')[2];
+      if (newest.includes(`CREATE TRIGGER ${name} `)) expect(newest).toContain(trigger);
+      else expect(shipped).toContain(trigger);
+      // One that changed is taken away first.
+      if (newest.includes(`CREATE TRIGGER ${name} `) && shipped.includes(`${name} `))
+        expect(newest).toContain(`DROP TRIGGER ${name};`);
+    }
   });
 
   it('notes nothing until sync is on', async () => {
@@ -224,6 +256,35 @@ describe('merging', () => {
     ]);
   });
 
+  it('shares series, notebooks and writing, and what is in them', async () => {
+    addSeries(pc, 'S', 'P');
+    pc.raw.run("UPDATE items SET part_id = 'P' WHERE id = 'A'");
+    addNotebook(phone, 'B');
+    phone.raw.run("UPDATE items SET notebook_id = 'B', page_sort = 2 WHERE id = 'N'");
+    addBoard(phone, 'MOOD');
+    write(phone, 'MOOD', 'L1');
+    await settle(pc, phone);
+    expect(column(phone, "SELECT part_id FROM items WHERE id = 'A'")).toEqual(['P']);
+    expect(column(pc, "SELECT notebook_id FROM items WHERE id = 'N'")).toEqual(['B']);
+    expect(column(pc, 'SELECT points FROM ink')).toEqual(['[1,2,0.5]']);
+  });
+
+  it('drops what was put into something that was deleted for good elsewhere', async () => {
+    addSeries(pc, 'S', 'P');
+    addBoard(pc, 'MOOD');
+    await settle(pc, phone);
+    pc.raw.run("DELETE FROM series WHERE id = 'S'");
+    pc.raw.run("DELETE FROM boards WHERE id = 'MOOD'");
+    addPart(phone, 'S', 'P2');
+    phone.raw.run("UPDATE items SET part_id = 'P2' WHERE id = 'A'");
+    write(phone, 'MOOD', 'L1');
+    await settle(pc, phone);
+    for (const d of [pc, phone]) {
+      expect(column(d, 'SELECT id FROM items')).toHaveLength(2);
+      expect(column(d, 'SELECT "table" FROM pragma_foreign_key_check')).toEqual([]);
+    }
+  });
+
   it('sends a lot in several goes', async () => {
     for (let i = 0; i < 300; i++) addItem(phone, `M${String(i).padStart(3, '0')}`, 'many');
     await phone.sync(5000);
@@ -260,7 +321,11 @@ describe('three devices making random changes, often offline', () => {
         const other = id('SELECT id FROM items');
         const term = id('SELECT id FROM terms');
         const board = id("SELECT id FROM boards WHERE kind = 'board'") ?? 'LIB';
-        const roll = Math.floor(rnd() * 17);
+        const series = id('SELECT id FROM series');
+        const part = id('SELECT id FROM series_parts');
+        const notebook = id('SELECT id FROM notebooks');
+        const line = id('SELECT id FROM ink');
+        const roll = Math.floor(rnd() * 23);
         const name = pick(names) ?? 'red';
         const free = column(d, `SELECT 1 FROM terms WHERE name_norm = '${name}'`).length === 0;
         if (roll === 0 || !item) addItem(d, newId(), `t${step}`);
@@ -302,6 +367,26 @@ describe('three devices making random changes, often offline', () => {
           else if (board !== 'LIB') {
             d.raw.run('DELETE FROM boards WHERE id = ?', [board]);
           }
+        } else if (roll === 17) addSeries(d, newId(), newId());
+        else if (roll === 18 && series) {
+          if (rnd() < 0.8) addPart(d, series, newId());
+          else d.raw.run('DELETE FROM series WHERE id = ?', [series]);
+        } else if (roll === 19 && part) {
+          if (rnd() < 0.8) d.raw.run('UPDATE items SET part_id = ? WHERE id = ?', [part, item]);
+          else d.raw.run('DELETE FROM series_parts WHERE id = ?', [part]);
+        } else if (roll === 20) {
+          if (!notebook || rnd() < 0.3) addNotebook(d, newId());
+          else if (rnd() < 0.8)
+            d.raw.run('UPDATE items SET notebook_id = ?, page_sort = ? WHERE id = ?', [
+              notebook,
+              step,
+              item,
+            ]);
+          else d.raw.run('DELETE FROM notebooks WHERE id = ?', [notebook]);
+        } else if (roll === 21) write(d, board, newId());
+        else if (roll === 22 && line) {
+          if (rnd() < 0.6) d.raw.run('UPDATE ink SET width = ? WHERE id = ?', [step, line]);
+          else d.raw.run('DELETE FROM ink WHERE id = ?', [line]);
         }
         if (rnd() < 0.06) await d.sync(rnd() < 0.5 ? 400 : undefined);
       }

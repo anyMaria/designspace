@@ -32,6 +32,8 @@
 5. A new phone starts from a snapshot of the whole library, then follows the log. The log is emptied up to the snapshot.
 6. If the PC puts a backup back, or is connected again, the library gets a new `epoch`: phones start over from it and add
    what they had not sent yet.
+- **Devices may be updated one after the other.** One on an older version skips what it doesn't know. After its update it reads
+  everything once more. Install the PC's version first: merging into `main` updates the web app at once.
 
 ## 4. How files travel
 - A file added on a phone is stored there first. Its lighter copy goes up, then the original.

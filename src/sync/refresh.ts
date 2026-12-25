@@ -8,6 +8,7 @@ import { loadLibraryItems, loadPlacementsForBoard } from '@/state/loadLibrary';
 import { loadManualConnections } from '@/state/loadManualConnections';
 import { loadSettings } from '@/state/loadSettings';
 import { loadVocabulary } from '@/state/loadVocabulary';
+import { loadInk, loadPlayground } from '@/state/playgroundStore';
 import { switchSpace } from '@/features/boards/switchSpace';
 import { gateOf } from './gate';
 
@@ -84,6 +85,9 @@ export async function refreshStores(platform: Platform, changed: Changed): Promi
     await loadVocabulary(platform);
   if (changed.has('manual_connections')) await loadManualConnections(platform);
   if (changed.has('settings')) await loadSettings(platform);
+  if (['series', 'series_parts', 'notebooks'].some((t) => changed.has(t)))
+    await gateOf(platform).steady((db) => loadPlayground({ db }));
+  if (changed.has('ink')) await gateOf(platform).steady((db) => loadInk({ db }, open));
 }
 
 /** Everything, after starting again from another library's data. */
@@ -97,6 +101,8 @@ export async function reloadStores(platform: Platform): Promise<void> {
     loadVocabulary(platform),
     loadManualConnections(platform),
     loadSettings(platform),
+    loadPlayground(platform),
+    loadInk(platform, row.id),
   ]);
   await loadLibraryItems(platform, row.id);
   useLibraryStore.getState().setLibraryBoardId(row.id);

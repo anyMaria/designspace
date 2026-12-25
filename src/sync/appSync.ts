@@ -1,7 +1,7 @@
 import type { DbRow, Platform } from '@/platform/types';
 import type { ItemKind } from '@/state/types';
 import { rowToFontFile } from '@/db/rowMapping';
-import { enrichLink } from '@/features/import/importLink';
+import { enrichNewLink } from '@/features/import/importLink';
 import { createRow, planBatchPlacements } from '@/features/import/importItems';
 import { thumbArrived } from '@/lib/thumbs';
 import { detectMediaKind } from '@/lib/fileKinds';
@@ -31,7 +31,12 @@ export function getSync(platform: Platform): SyncEngine | null {
       const fileName = name ?? relPath.split('/').pop() ?? hash;
       await createRow(
         platform,
-        { boardId: plan.primaryBoardId, rect: plan.primaryRects[0], z: plan.primaryZStart },
+        {
+          boardId: plan.primaryBoardId,
+          boardOnly: plan.boardOnly,
+          rect: plan.primaryRects[0],
+          z: plan.primaryZStart,
+        },
         { kind: detectMediaKind(fileName) ?? 'image', relPath, fileName, hash, size, mime: type },
       );
     },
@@ -89,7 +94,7 @@ async function onMerged(platform: Platform, changed: Changed, copies: number): P
        AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))`,
     [JSON.stringify(items)],
   );
-  for (const link of links) void enrichLink(platform, String(link.id), String(link.url));
+  for (const link of links) void enrichNewLink(platform, String(link.id), String(link.url));
 }
 
 const START_OVER = 'designspace.sync.startOver';

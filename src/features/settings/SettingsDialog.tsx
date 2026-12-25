@@ -8,6 +8,7 @@ import { logger } from '@/lib/logger';
 import { DropInspector } from '@/features/diagnostics/DropInspector';
 import { MediaCheck } from '@/features/diagnostics/MediaCheck';
 import { buildProblemReport } from '@/features/diagnostics/problemReport';
+import { useUiStore } from '@/state/uiStore';
 import { useToastStore } from '@/state/toastStore';
 import { loadLibraryStats, type LibraryStats } from './libraryStats';
 import { LibrarySection } from './LibrarySection';
@@ -39,7 +40,9 @@ export interface SettingsDialogProps {
 /** Settings shell (§2.14): Library, Canvas, Content & network, Vocabularies and About. */
 export function SettingsDialog({ platform, library, onClose }: SettingsDialogProps) {
   const isWeb = platform.kind === 'web';
-  const [section, setSection] = useState<Section>(isWeb ? 'sync' : 'canvas');
+  const [section, setSection] = useState<Section>(
+    () => useUiStore.getState().settingsPage ?? (isWeb ? 'sync' : 'canvas'),
+  );
   const sections = isWeb ? WEB_SECTIONS : SECTIONS;
 
   return (

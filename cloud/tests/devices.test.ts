@@ -138,6 +138,28 @@ class Device {
     await this.addItem(n, path, hash);
     return hash;
   }
+  async notebook(n: number, page: number): Promise<void> {
+    await this.db.batch([
+      {
+        sql: "INSERT INTO notebooks (id, name, created_at, updated_at) VALUES (?, 'Lessons', '', '')",
+        params: [id(n)],
+      },
+      { sql: 'UPDATE items SET notebook_id = ? WHERE id = ?', params: [id(n), id(page)] },
+    ]);
+  }
+  /** As if an app without notebooks had skipped this one, and was updated just now. */
+  async skipped(notebook: number): Promise<void> {
+    const db = this.inner.db;
+    const pages = await db.select('SELECT id FROM items WHERE notebook_id = ?', [id(notebook)]);
+    await db.execute('UPDATE sync_state SET capture = 0');
+    await db.execute('DELETE FROM notebooks WHERE id = ?', [id(notebook)]);
+    await db.execute('DELETE FROM sync_fields WHERE pk = ?', [id(notebook)]);
+    for (const page of pages)
+      await db.execute("DELETE FROM sync_fields WHERE pk = ? AND field = 'notebook_id'", [page.id]);
+    await db.execute('UPDATE sync_state SET capture = 1');
+    await db.execute("DELETE FROM meta WHERE key = 'sync_read_with'");
+    this.restart();
+  }
   async titles(): Promise<string[]> {
     const rows = await this.db.select('SELECT title FROM items ORDER BY id');
     return rows.map((r) => String(r.title));
@@ -323,6 +345,38 @@ describe('a library on several devices', () => {
       'Only in the backup',
     ]);
     expect(await phone.dump()).toBe(await restored.dump());
+  });
+
+  it('reads what an older version of the app skipped, once it is updated', async () => {
+    const pc = await newPc();
+    await pc.note(11, 'Lesson 1');
+    await pc.note(12, 'Lesson 2');
+    await pc.sync();
+    const phone = await newPhone(pc);
+    await phone.sync();
+
+    // The PC is updated first…
+    await pc.notebook(21, 11);
+    await pc.sync();
+    await phone.sync();
+    await phone.skipped(21);
+    await phone.db.execute("UPDATE items SET title = 'Changed on the way' WHERE id = ?", [id(12)]);
+    await phone.sync();
+    await pc.sync();
+    expect(await phone.dump()).toBe(await pc.dump());
+    expect(await phone.dump()).toContain('Lessons');
+    expect(await pc.titles()).toEqual(['Lesson 1', 'Changed on the way']);
+
+    // …or the phone.
+    await phone.notebook(22, 12);
+    await phone.sync();
+    await pc.sync();
+    const before = await phone.dump();
+    await pc.skipped(22);
+    await pc.sync();
+    await phone.sync();
+    expect(await pc.dump()).toBe(before);
+    expect(await phone.dump()).toBe(before);
   });
 
   it('removes what is no longer needed online, and puts back what went missing', async () => {

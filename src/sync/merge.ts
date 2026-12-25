@@ -31,6 +31,9 @@ export interface MergeResult {
 export interface MergeOptions {
   /** These are this device's own unsent changes, put back after starting over. */
   asLocal?: boolean;
+  /** Read again after an update of the app: what the old version left out is filled in, also when
+   * the change itself is one that this device has. */
+  again?: boolean;
 }
 
 interface RowState {
@@ -70,6 +73,7 @@ class Merge {
   ops: Op[] = [];
   private db: Db;
   private asLocal: boolean;
+  private again: boolean;
   private rows = new Map<string, RowState>();
   private parents = new Map<string, Set<string>>();
   private localTexts = new Map<string, DbRow>();
@@ -88,6 +92,7 @@ class Merge {
   constructor(db: Db, options: MergeOptions) {
     this.db = db;
     this.asLocal = options.asLocal ?? false;
+    this.again = options.again ?? false;
   }
 
   async load(incoming: Op[]): Promise<void> {
@@ -270,9 +275,9 @@ class Merge {
       const columns = table.fields[field];
       if (!columns) continue;
       const mine = state.fields.get(field) ?? state.clock;
-      if (at === mine) continue;
-      const wins = at > mine;
-      if (table.name === 'items' && field in TEXT_FIELDS && !this.asLocal)
+      if (at === mine && !this.again) continue;
+      const wins = at >= mine;
+      if (at !== mine && table.name === 'items' && field in TEXT_FIELDS && !this.asLocal)
         this.keepBothTexts(op.k, field, values, wins);
       if (!wins) continue;
       columns.forEach((c, i) => set.set(c, values[i] ?? null));
@@ -431,9 +436,10 @@ class Merge {
     this.after.push(
       {
         sql: `INSERT INTO items (id, kind, title, status, derived_v, sorted_at, created_at, updated_at,
-                body, body_text, color, origin_board_id)
+                body, body_text, color, origin_board_id, notebook_id, page_sort)
               SELECT ?1, 'note', ?2, 'ok', 0, ?3, ?3, ?3, ?4, ?5,
-                CASE WHEN kind = 'note' THEN color ELSE 'cream' END, origin_board_id
+                CASE WHEN kind = 'note' THEN color ELSE 'cream' END, origin_board_id, notebook_id,
+                page_sort
               FROM items WHERE id = ?6`,
         params: [id, en.sync.otherVersion, now, loser[0], loser[textAt], itemId],
       },

@@ -385,10 +385,17 @@ const FIELD_COLUMNS = {
   why: 'why',
   favorite: 'favorite',
   color: 'color',
+  partId: 'part_id',
+  notebookId: 'notebook_id',
+  pageSort: 'page_sort',
 } as const;
 
 type ItemFieldKey = keyof typeof FIELD_COLUMNS;
-type ItemFieldValue<K extends ItemFieldKey> = K extends 'favorite' ? boolean : string | null;
+type ItemFieldValue<K extends ItemFieldKey> = K extends 'favorite'
+  ? boolean
+  : K extends 'pageSort'
+    ? number | null
+    : string | null;
 
 export function createSetItemFieldCommand<K extends ItemFieldKey>(
   platform: Platform,

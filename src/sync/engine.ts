@@ -1,4 +1,5 @@
 import type { DbRow, Platform, SyncBackend } from '@/platform/types';
+import { LATEST_SCHEMA_VERSION } from '@/db/migrator';
 import { newId } from '@/lib/ids';
 import { logger } from '@/lib/logger';
 import { useSettingsStore } from '@/state/settingsStore';
@@ -43,6 +44,9 @@ const SNAPSHOT_AFTER = 500;
 const PC_FIRST = 2 * 60_000;
 /** Unsent changes that are carried over to another library's data. */
 const CARRY = 'sync_carry';
+/** What this library's changes were read with: the version of the database, and how far to read
+ * again after an update. */
+const READ_WITH = 'sync_read_with';
 
 export class SyncEngine {
   readonly api: SyncApi;
@@ -186,6 +190,7 @@ export class SyncEngine {
       else await this.replaceLibrary();
     } else if (!state.capture) await this.gate.quiet.execute('UPDATE sync_state SET capture = 1');
 
+    await this.readAgainAfterUpdate();
     let pulled = await this.pullAll();
     while (await this.pushAll()) pulled = await this.pullAll();
     useSyncStore.setState({ storage: pulled.storage, waiting: pulled.waiting });
@@ -198,7 +203,39 @@ export class SyncEngine {
 
   // ------------------------------------------------------------------------------ Changes
 
+  /** The version before this one skipped what it didn't know, such as notebooks that came from a
+   * device that was updated first. So after an update everything is read once more. */
+  private async readAgainAfterUpdate(): Promise<void> {
+    if ((await this.readWith()).schema === LATEST_SCHEMA_VERSION) return;
+    const { cursor } = await this.state();
+    if (this.backend.role === 'web') await this.catchUp(cursor);
+    else if (cursor > 0) await this.noteReadWith(cursor, 0);
+    else await this.noteReadWith(0);
+  }
+
+  private async readWith(): Promise<{ schema: number; until: number }> {
+    const [row] = await this.platform.db.select('SELECT value FROM meta WHERE key = ?', [
+      READ_WITH,
+    ]);
+    return row
+      ? (JSON.parse(String(row.value)) as { schema: number; until: number })
+      : { schema: 0, until: 0 };
+  }
+
+  private noteReadWith(until: number, cursor?: number): Promise<void> {
+    return this.gate.quiet.batch([
+      {
+        sql: 'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+        params: [READ_WITH, JSON.stringify({ schema: LATEST_SCHEMA_VERSION, until })],
+      },
+      ...(cursor === undefined
+        ? []
+        : [{ sql: 'UPDATE sync_state SET cursor = ?', params: [cursor] }]),
+    ]);
+  }
+
   private async pullAll(): Promise<PullResponse> {
+    const { until } = await this.readWith();
     const changed: Changed = new Map();
     let copies = 0;
     for (;;) {
@@ -214,7 +251,9 @@ export class SyncEngine {
         continue;
       }
       if (pulled.status !== 'ok') {
-        if (this.backend.role === 'pc') await this.startLibrary();
+        if (pulled.status === 'too_old' && cursor < until && this.backend.role === 'pc')
+          await this.noteReadWith(0, until); // the log doesn't go back that far: go on from here
+        else if (this.backend.role === 'pc') await this.startLibrary();
         else if (pulled.status === 'too_old') await this.catchUp();
         else await this.replaceLibrary();
         continue;
@@ -224,7 +263,7 @@ export class SyncEngine {
           await noteOwnFiles(db, this.backend.role);
           for (const entry of pulled.changes) {
             const ops = JSON.parse(entry.body) as Op[];
-            const result = await this.mergeRemote(db, ops);
+            const result = await this.mergeRemote(db, ops, entry.seq <= until);
             addChanged(changed, result.changed);
             copies += result.copies;
             // Each entry counts at once: merging one twice does nothing, skipping one would.
@@ -239,8 +278,8 @@ export class SyncEngine {
     }
   }
 
-  private async mergeRemote(db: Platform['db'], ops: Op[]): Promise<MergeResult> {
-    const result = await mergeOps(db, ops);
+  private async mergeRemote(db: Platform['db'], ops: Op[], again = false): Promise<MergeResult> {
+    const result = await mergeOps(db, ops, { again });
     await noteRemote(db, this.backend.role, ops);
     return result;
   }
@@ -292,6 +331,7 @@ export class SyncEngine {
         { sql: 'UPDATE sync_state SET epoch = ?, cursor = 0', params: [epoch] },
       ]),
     );
+    await this.noteReadWith(0);
     this.files.reconcileSoon();
   }
 
@@ -340,17 +380,21 @@ export class SyncEngine {
         { sql: 'DELETE FROM meta WHERE key = ?', params: [CARRY] },
       ]);
     });
+    await this.noteReadWith(0);
     await this.hooks.onReplaced();
   }
 
-  /** Phone, after more than a month away: the snapshot has what the log has forgotten. */
-  private async catchUp(): Promise<void> {
+  /** Phone, after more than a month away: the snapshot has what the log has forgotten. After an
+   * update of the app, `until` is how far it had read before. */
+  private async catchUp(until = 0): Promise<void> {
     const snapshot = await this.api.snapshot();
     await this.gate.exclusive(async (db) => {
       await noteOwnFiles(db, 'web');
-      for await (const { ops } of unpackSnapshot(snapshot.body)) await this.mergeRemote(db, ops);
+      for await (const { ops } of unpackSnapshot(snapshot.body))
+        await this.mergeRemote(db, ops, true);
       await db.execute('UPDATE sync_state SET cursor = ?', [snapshot.seq]);
     });
+    await this.noteReadWith(until);
     await this.hooks.onReplaced();
   }
 

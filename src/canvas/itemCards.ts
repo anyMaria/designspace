@@ -4,6 +4,7 @@ import type { Item, Placement } from '@/state/types';
 import type { Platform } from '@/platform/types';
 import type { ItemCard } from './Engine';
 import { noteColors, type NoteColor } from '@/design/tokens';
+import { isPage } from '@/lib/pages';
 import { noteBodyToTaggedText } from '@/lib/noteTagged';
 import { en } from '@/i18n/en';
 
@@ -22,6 +23,13 @@ function safeDomain(url: string | null | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+/** A page can be long; a card shows its beginning. */
+const PAGE_CARD_LINES = 40;
+function pageCardText(page: Item): string {
+  const text = noteBodyToTaggedText(page.body).split('\n').slice(0, PAGE_CARD_LINES).join('\n');
+  return `<b>${page.title || en.notebook.untitled}</b>\n${text}`;
 }
 
 /** Maps a library Item + its Placement to the canvas engine's `ItemCard` — §4.6. Thumbnails
@@ -75,7 +83,7 @@ export function itemToCard(
       dominantColor,
       thumbUrl128: null,
       thumbUrl512: null,
-      noteText: noteBodyToTaggedText(item.body),
+      noteText: isPage(item) ? pageCardText(item) : noteBodyToTaggedText(item.body),
       durationMs: null,
       videoUrl: null,
       pageCount: null,
