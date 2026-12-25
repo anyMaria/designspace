@@ -6,7 +6,7 @@
 | | |
 |---|---|
 | Owner | @anyMaria |
-| Status | Built. Waiting for the owner checks (§7) |
+| Status | Built. Waiting for the owner checks (§8) |
 
 ## 1. What the owner asked for
 - Everything stored on each device, usable without internet, and the same everywhere.
@@ -60,7 +60,14 @@ Open `http://localhost:4173/?sync=dev` (plays the PC; the setup key is `designsp
 `http://localhost:8787` in a phone-sized window. `tests/e2e/sync.spec.ts` does this by itself, `cloud/tests` runs the Worker
 with several devices.
 
-## 7. Owner checks
+## 7. Setting it up on Cloudflare
+1. Turn on R2 (Storage & databases → R2 → Overview).
+2. Workers & Pages → Create application → GitHub → this repository. Name `designspace`, build command `pnpm build:web`,
+   deploy command `npx wrangler deploy`. Every merge into `main` then updates the web app by itself.
+3. The Worker's Settings → Variables and Secrets: a secret `SETUP_KEY` with the key from the PC (Settings → Phone & iPad).
+4. On the PC, type the Worker's address and connect.
+
+## 8. Owner checks
 Copy the library folder somewhere safe before the first start of this version: automatic backups hold the database, not the
 pictures and videos.
 
@@ -75,9 +82,9 @@ pictures and videos.
 - [ ] Close the PC's window with "Keep syncing when the window is closed" on. The icon next to the clock opens it again.
 - [ ] Turn "Offline mode" on: nothing is synced until it is off again.
 
-## 8. Not verified yet
+## 9. Not verified yet
 Only the owner's devices can show these: conversion of 4K and HEVC videos on the iPhone and in WebView2, how much a Home
 Screen app may store, the tray icon, and the first deployment on Cloudflare.
 
-## 9. Later, if wanted
+## 10. Later, if wanted
 The Color studio on the phone, boards side by side, notifications.
