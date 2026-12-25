@@ -268,12 +268,19 @@ export async function serveFile(
   // R2 leaves the body out when the browser already has this version.
   const body = 'body' in object ? (object as R2ObjectBody).body : null;
   if (!body) return new Response(null, { status: 304, headers });
-  const range = request.headers.has('Range') ? object.range : undefined;
-  if (range) {
-    const offset =
-      'suffix' in range ? Math.max(0, object.size - range.suffix) : (range.offset ?? 0);
-    const length =
-      'suffix' in range ? object.size - offset : (range.length ?? object.size - offset);
+  if (request.headers.has('Range') && object.range) {
+    // R2 fills in what it was asked for and leaves the rest undefined (the keys are there).
+    const {
+      offset: from,
+      length: many,
+      suffix,
+    } = object.range as {
+      offset?: number;
+      length?: number;
+      suffix?: number;
+    };
+    const offset = suffix === undefined ? (from ?? 0) : Math.max(0, object.size - suffix);
+    const length = Math.min(many ?? Infinity, object.size - offset);
     headers.set('Content-Range', `bytes ${offset}-${offset + length - 1}/${object.size}`);
     headers.set('Content-Length', String(length));
     return new Response(body, { status: 206, headers });

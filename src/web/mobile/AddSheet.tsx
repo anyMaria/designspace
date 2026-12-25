@@ -46,6 +46,7 @@ export function AddSheet({
   onClose: () => void;
 }) {
   const [link, setLink] = useState(false);
+  const makingNote = useRef(false);
   const photos = useRef<HTMLInputElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -59,7 +60,8 @@ export function AddSheet({
 
   async function addNote(): Promise<void> {
     const { currentBoardId, boards } = useBoardStore.getState();
-    if (!currentBoardId) return;
+    if (!currentBoardId || makingNote.current) return;
+    makingNote.current = true; // a quick second tap must not make a second note
     const spot = freeCentreFor(middle(), { w: noteGeometry.defaultW, h: noteGeometry.defaultH });
     const { command, item } = createCreateNoteCommand(
       platform,

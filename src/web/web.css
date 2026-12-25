@@ -30,6 +30,16 @@ canvas {
   }
 }
 
+/* An iPad held upright: the panel takes a third, so the dock moves beside it. */
+@media (max-width: 960px) {
+  .ds-dock-place--beside {
+    left: calc((100% - 320px - var(--space-4)) / 2);
+  }
+  .ds-minimap-place {
+    display: none;
+  }
+}
+
 .ds-web-center {
   position: absolute;
   inset: 0;

@@ -299,10 +299,10 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
       {/* Bottom-center dock (and, above it while a board with a source filter is open, the
           suggestions tray — §2.11) — §2.1 */}
       <div
+        className={panelOpen ? 'ds-dock-place ds-dock-place--beside' : 'ds-dock-place'}
         style={{
           position: 'absolute',
           bottom: 'var(--space-4)',
-          left: '50%',
           zIndex: 1,
           transform: 'translateX(-50%)',
           display: 'flex',
@@ -376,6 +376,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
       {/* Bottom-left: minimap — §2.1 */}
       {minimapOpen && engine && (
         <Panel
+          className="ds-minimap-place"
           style={{
             position: 'absolute',
             bottom: 'var(--space-4)',

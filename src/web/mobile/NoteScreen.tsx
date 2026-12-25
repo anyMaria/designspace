@@ -2,7 +2,7 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import type { Platform } from '@/platform';
 import { useHistoryStore } from '@/commands/history';
-import { createSetItemFieldCommand } from '@/commands/itemCommands';
+import { createSetItemFieldCommand, createTrashCommand } from '@/commands/itemCommands';
 import { createSaveNoteBodyCommand } from '@/commands/noteCommands';
 import { useEscape } from '@/app/useEscape';
 import { Button } from '@/design/components';
@@ -54,6 +54,9 @@ export function NoteScreen({
   function done(): void {
     save();
     onClose();
+    // Nothing was written: don't leave an empty card behind.
+    if (editor?.isEmpty)
+      void useHistoryStore.getState().execute(createTrashCommand(platform, [item.id]));
   }
   useEscape(true, done, { allowWhileTyping: true });
 

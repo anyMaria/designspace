@@ -18,7 +18,7 @@ export interface TouchInputOptions {
 
 const SLOP = 8;
 const HOLD = 500;
-const DOUBLE_TAP = 350;
+const DOUBLE_TAP = 450;
 const DOUBLE_TAP_DISTANCE = 30;
 /** The browser's own mouse events for a tap come first, so nothing they close was just opened. */
 const AFTER_MOUSE = 40;

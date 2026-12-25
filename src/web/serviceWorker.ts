@@ -9,12 +9,15 @@ export async function startServiceWorker(): Promise<void> {
   const { serviceWorker } = navigator;
   try {
     const registration = await serviceWorker.register('/sw.js', { updateViaCache: 'none' });
-    let looked = Date.now();
-    document.addEventListener('visibilitychange', () => {
+    // A new version is fetched in the background, and is there the next time the app opens.
+    let looked = 0;
+    const look = (): void => {
       if (document.visibilityState !== 'visible' || Date.now() - looked < LOOK_FOR_UPDATE) return;
       looked = Date.now();
       registration.update().catch(() => undefined); // no connection
-    });
+    };
+    look();
+    document.addEventListener('visibilitychange', look);
   } catch (err) {
     // Without a connection a worker that is already there keeps working.
     logger.warn('Registering the service worker failed', err);
