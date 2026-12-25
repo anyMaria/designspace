@@ -1,7 +1,7 @@
 {
   "name": "designspace",
   "private": true,
-  "version": "0.26.0",
+  "version": "0.27.0",
   "type": "module",
   "description": "A private, local-first desktop app for visual inspiration.",
   "scripts": {
@@ -43,6 +43,7 @@
     "fontkit": "2.0.4",
     "jspdf": "4.2.1",
     "lucide-react": "1.48.0",
+    "marked": "18.4.4",
     "mediabunny": "1.66.8",
     "minisearch": "7.2.0",
     "pdf-lib": "1.17.1",

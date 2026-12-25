@@ -380,6 +380,50 @@ describe('files', () => {
 });
 
 describe('the Shortcut inbox', () => {
+  it('finds the link in whatever shape an app shares it', async () => {
+    const pc = await connectPc();
+    const { token } = await data<{ token: string }>(await pc('POST', '/api/shortcut'));
+    const shortcut = caller({ Authorization: `Bearer ${token}` });
+    const reel = 'https://www.instagram.com/reel/abc/?igsh=1&x=2';
+    const shapes: [body: string, headers: Record<string, string>, text: string | null][] = [
+      [reel, { 'Content-Type': 'text/plain' }, reel],
+      [reel, {}, reel],
+      [
+        `<?xml version="1.0"?><!DOCTYPE plist PUBLIC "x" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist><dict><key>URL</key><string>${reel.replace('&', '&amp;')}</string></dict></plist>`,
+        { 'Content-Type': 'application/octet-stream' },
+        reel,
+      ],
+      [
+        `bplist00\u0001SURL_\u0010.${reel}\b\u000b`,
+        { 'Content-Type': 'application/x-plist' },
+        reel,
+      ],
+      [
+        '<!DOCTYPE html><html><head><link rel="canonical" href="https://a.test/post"></head></html>',
+        { 'Content-Type': 'text/html' },
+        'https://a.test/post',
+      ],
+      ['anything', { 'Content-Type': 'text/html', 'X-Link': reel }, reel],
+      ['\u0000\u0001', { 'Content-Type': 'application/zip' }, null],
+      ['', { 'Content-Type': 'text/plain' }, null],
+    ];
+    for (const [body, headers, text] of shapes) {
+      await env.DB.prepare('DELETE FROM inbox').run();
+      const response = await shortcut('POST', '/api/inbox', { body, headers });
+      expect(response.status, body).toBe(text ? 200 : 415);
+      const row = await env.DB.prepare('SELECT text FROM inbox').first<{ text: string }>();
+      expect(row?.text ?? null, body).toBe(text);
+    }
+    // A picture is a picture, whatever else is said about it.
+    const picture = { 'Content-Type': 'image/png', 'Content-Length': '3', 'X-Link': 'IMG_1.png' };
+    await env.DB.prepare('DELETE FROM inbox').run();
+    await shortcut('POST', '/api/inbox', { body: 'png', headers: picture });
+    expect(await env.DB.prepare('SELECT type, text FROM inbox').first()).toEqual({
+      type: 'image/png',
+      text: null,
+    });
+  });
+
   it('is claimed by one device and gone when that device is done', async () => {
     const { token } = await data<{ token: string }>(await phone('POST', '/api/shortcut'));
     const shortcut = caller({ Authorization: `Bearer ${token}` });

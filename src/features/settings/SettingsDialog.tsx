@@ -14,22 +14,25 @@ import { loadLibraryStats, type LibraryStats } from './libraryStats';
 import { LibrarySection } from './LibrarySection';
 import { CanvasSection } from './CanvasSection';
 import { VocabularySection } from './VocabularySection';
+import { ClaudeSection } from '@/features/claude/ClaudeSection';
 import { SyncSection } from '@/features/sync/SyncSection';
 import { ContentNetworkSection } from './ContentNetworkSection';
 
-type Section = 'library' | 'canvas' | 'contentNetwork' | 'sync' | 'vocabularies' | 'about';
+type Section =
+  'library' | 'canvas' | 'contentNetwork' | 'sync' | 'claude' | 'vocabularies' | 'about';
 
 const SECTIONS: Section[] = [
   'library',
   'canvas',
   'contentNetwork',
   'sync',
+  'claude',
   'vocabularies',
   'about',
 ];
 
 /** The phone or iPad has no library folder, backups or link fetching: that is the PC's work. */
-const WEB_SECTIONS: Section[] = ['sync', 'canvas', 'vocabularies', 'about'];
+const WEB_SECTIONS: Section[] = ['sync', 'claude', 'canvas', 'vocabularies', 'about'];
 
 export interface SettingsDialogProps {
   platform: Platform;
@@ -59,7 +62,7 @@ export function SettingsDialog({ platform, library, onClose }: SettingsDialogPro
           }}
         >
           {sections
-            .filter((id) => id !== 'sync' || platform.sync)
+            .filter((id) => !['sync', 'claude'].includes(id) || platform.sync)
             .map((id) => (
               <button
                 key={id}
@@ -86,6 +89,8 @@ export function SettingsDialog({ platform, library, onClose }: SettingsDialogPro
             <CanvasSection platform={platform} />
           ) : section === 'sync' ? (
             <SyncSection platform={platform} />
+          ) : section === 'claude' ? (
+            <ClaudeSection platform={platform} />
           ) : section === 'vocabularies' ? (
             <VocabularySection platform={platform} />
           ) : (

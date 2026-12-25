@@ -98,7 +98,7 @@ async function settle(...devices: FakeDevice[]): Promise<void> {
 
 describe('capture', () => {
   it('has the same triggers in the migration as in the schema', () => {
-    const files = ['006_sync', '007_playground', '008_ink_colors'].map((name) =>
+    const files = ['006_sync', '007_playground', '008_ink_colors', '009_claude'].map((name) =>
       readFileSync(`src/db/migrations/${name}.sql`, 'utf8'),
     );
     for (const trigger of triggersSql().split('\n\n')) {

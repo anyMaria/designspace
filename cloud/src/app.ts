@@ -7,6 +7,9 @@ import {
   redeemPairCode,
   touch,
 } from './auth';
+import { authorize, PATHS, register, resourceMetadata, serverMetadata, token } from './claude/auth';
+import { mcp } from './claude/mcp';
+import { claudeForDevices } from './claude/store';
 import type { Device, Env } from './env';
 import {
   cleanFiles,
@@ -91,6 +94,9 @@ async function wipe(env: Env, me: Device, now: number): Promise<Response> {
     env.DB.prepare('DELETE FROM requests'),
     env.DB.prepare('DELETE FROM inbox'),
     env.DB.prepare('DELETE FROM pair_codes'),
+    ...['claude_codes', 'claude_tokens', 'claude_places', 'claude_ops'].map((t) =>
+      env.DB.prepare(`DELETE FROM ${t}`),
+    ),
     env.DB.prepare('UPDATE devices SET revoked_at = ? WHERE revoked_at IS NULL').bind(now),
     env.DB.prepare(
       `UPDATE state SET epoch = NULL, snapshot_key = NULL, snapshot_seq = 0, pruned_to = 0, used = 0`,
@@ -108,6 +114,18 @@ async function route(request: Request, env: Env, url: URL, now: number): Promise
     return json({ app: 'designspace', hasSetupKey: (env.SETUP_KEY ?? '').trim().length >= 20 });
   if (on === 'POST /api/setup') return setup(request, env, now);
   if (on === 'POST /api/pair') return pair(request, env, url, now);
+
+  // Claude, once the owner has let it in (docs/CLAUDE_PLAN.md).
+  if (path === PATHS.mcp) return mcp(request, env, url, now);
+  if (method === 'GET' && [PATHS.resource, `${PATHS.resource}${PATHS.mcp}`].includes(path))
+    return resourceMetadata(url);
+  if (on === `GET ${PATHS.server}`) return serverMetadata(url);
+  if (on === `POST ${PATHS.register}`) return register(request);
+  if (on === `POST ${PATHS.token}`) return token(request, env, now);
+  if (path === PATHS.authorize && (method === 'GET' || method === 'POST'))
+    return authorize(request, env, url, now);
+
+  if (path.startsWith('/.well-known/')) throw new ApiError(404, 'not_found');
 
   const { device, cookie } = await authenticate(request, env);
   if (on === 'POST /api/inbox') {
@@ -178,6 +196,10 @@ async function route(request: Request, env: Env, url: URL, now: number): Promise
       return wipe(env, device, now);
   }
 
+  if (path === '/api/claude' || path.startsWith('/api/claude/')) {
+    const answer = await claudeForDevices(request, env, device, path, now);
+    if (answer) return answer;
+  }
   const file = /^\/api\/files\/([^?]+)$/.exec(path);
   if (file && method === 'PUT') return putFile(request, env, device, file[1], now);
   const original = /^\/api\/originals\/([0-9a-f]{64})$/.exec(path);
@@ -212,5 +234,9 @@ export async function handle(request: Request, env: Env): Promise<Response> {
 export async function cleanUp(env: Env, now: number): Promise<void> {
   await cleanFiles(env, now);
   await pruneLog(env, now);
-  await env.DB.prepare('DELETE FROM pair_codes WHERE expires_at < ?').bind(now).run();
+  await env.DB.batch(
+    ['pair_codes', 'claude_codes', 'claude_tokens'].map((t) =>
+      env.DB.prepare(`DELETE FROM ${t} WHERE expires_at < ?`).bind(now),
+    ),
+  );
 }

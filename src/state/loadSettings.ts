@@ -13,6 +13,7 @@ interface LibrarySettingsJson {
   likedColors?: string[];
   seriesTemplates?: SeriesTemplate[];
   inkColors?: string[];
+  sharedWithClaude?: string[];
 }
 
 async function readSettingsJson(platform: Platform): Promise<LibrarySettingsJson> {
@@ -37,6 +38,7 @@ export async function loadSettings(platform: Platform): Promise<void> {
     likedColors: cleanLikedColors(parsed.likedColors ?? []),
     seriesTemplates: parsed.seriesTemplates ?? [],
     inkColors: cleanLikedColors(parsed.inkColors ?? []).slice(0, MAX_INK_COLORS),
+    sharedWithClaude: parsed.sharedWithClaude ?? [],
   });
 }
 
@@ -145,4 +147,20 @@ export async function setInkColors(platform: Platform, hexes: string[]): Promise
     [JSON.stringify(parsed)],
   );
   useSettingsStore.setState({ inkColors });
+}
+
+/** The "Share with Claude" switch of one notebook or mood board. */
+export async function setSharedWithClaude(
+  platform: Platform,
+  id: string,
+  on: boolean,
+): Promise<void> {
+  const settings = await readSettingsJson(platform);
+  const others = (settings.sharedWithClaude ?? []).filter((x) => x !== id);
+  const sharedWithClaude = on ? [...others, id] : others;
+  await platform.db.execute(
+    "INSERT INTO meta (key, value) VALUES ('settings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    [JSON.stringify({ ...settings, sharedWithClaude })],
+  );
+  useSettingsStore.setState({ sharedWithClaude });
 }

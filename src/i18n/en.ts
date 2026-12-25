@@ -293,6 +293,7 @@ export const en = {
       canvas: 'Canvas',
       contentNetwork: 'Content & network',
       sync: 'Phone & iPad',
+      claude: 'Claude',
       vocabularies: 'Vocabularies',
       about: 'About',
     },
@@ -1118,6 +1119,48 @@ export const en = {
       'Tip: if JDownloader opens its own window for every link you copy, turn off its Clipboard ' +
       'Monitoring.',
   },
+  claude: {
+    /** The tag on everything Claude adds, so it can be found. */
+    tag: 'Claude',
+    writtenBy: (day: string) => `Written by Claude · ${day}`,
+    addedBy: (day: string) => `Added by Claude · ${day}`,
+    undoLabel: 'Take away what Claude added',
+    wrotePage: (title: string, notebook: string) =>
+      title ? `Claude wrote “${title}” in ${notebook}` : `Claude wrote a page in ${notebook}`,
+    addedToPage: (title: string) => `Claude added to “${title}”`,
+    addedToBoard: (n: number, board: string) =>
+      `Claude added ${n} ${n === 1 ? 'thing' : 'things'} to ${board}`,
+    tagged: (n: number) => `Claude added tags to ${n} ${n === 1 ? 'item' : 'items'}`,
+    did: (n: number) => `Claude added ${n} things while you were talking`,
+    share: 'Share with Claude',
+    shared: 'Shared with Claude',
+    stopSharing: 'Stop sharing with Claude',
+    sharedNow: (name: string) => `Claude can now read “${name}” and add to it`,
+    notShared: (name: string) => `Claude can no longer see “${name}”`,
+    connectFirst: 'Connect Claude first, in Settings → Claude',
+    intro:
+      'Let Claude help with research while you talk to it: it can write in your notebook and put pictures, links and notes with tags on your mood boards.',
+    rules:
+      'Claude sees only what you share below, not even the names of the rest. It can add, but never change or delete. Everything it adds is tagged “Claude”. What you share is sent to Claude when it reads it in a conversation.',
+    needsSync:
+      'This goes through your own Cloudflare space. Connect it first, under “Phone & iPad”.',
+    step1: '1. Add Designspace to Claude',
+    step1Text:
+      'In Claude, open Customize → Connectors, choose “Add custom connector”, name it Designspace and paste this address:',
+    step2: '2. Let it in',
+    step2Text: 'When Claude asks for a code, make one here and type it there. It works once.',
+    makeCode: 'Connect Claude',
+    connected: 'Claude is connected',
+    connectedText:
+      'You can ask, for example: “Look for Swiss posters from the 60s, put eight on my Branding board with tags, and write what they have in common in my notebook.”',
+    disconnect: 'Disconnect Claude',
+    disconnectConfirm:
+      'Disconnect Claude? It can no longer read or add anything. What it added stays in your library.',
+    whatShared: 'What Claude can see',
+    notebooks: 'Notebooks',
+    boards: 'Mood boards',
+    nothingYet: 'You have no notebooks or mood boards yet.',
+  },
   sync: {
     otherVersion: 'Other version',
     keptBoth: (n: number) =>
@@ -1207,13 +1250,14 @@ export const en = {
     wiping: 'Emptying…',
     shortcut: {
       title: 'Share from other apps',
-      text: 'With an Apple Shortcut, “Send to Designspace” appears in the Share menu of Photos, Safari and other apps.',
+      text: 'With an Apple Shortcut, “Send to Designspace” appears in the Share menu of Instagram, TikTok, YouTube, Safari, Photos and other apps. What you send waits online. The PC adds it the next time it is open, gets the video, and notes who made it.',
       make: 'Show me how',
       steps: [
         'Open the Shortcuts app, tap + and name it “Send to Designspace”.',
         'Tap the (i) at the bottom and turn on “Show in Share Sheet”.',
         'Add the action “Get Contents of URL” and paste the address below.',
         'Open its options. Method: POST. Add a header named Authorization and paste the key below as its value.',
+        'Add another header named X-Link, with “Shortcut Input” as its value. It makes links from Instagram, TikTok and others arrive as they are.',
         'Request Body: File. For the file, choose “Shortcut Input”.',
       ],
       address: 'Address',

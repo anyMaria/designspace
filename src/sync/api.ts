@@ -1,4 +1,5 @@
 import type { SyncBackend, SyncRequest } from '@/platform/types';
+import type { ClaimedOp, ClaudeStatus, SharedPlace } from './claudeTypes';
 
 /** The Worker's side of the conversation (cloud/src), typed. */
 
@@ -40,6 +41,8 @@ export interface PullResponse {
   requests: string[];
   /** From the Apple Shortcut; `type` is null for a link or text. */
   inbox: { id: string; type: string | null; createdAt: number }[];
+  /** Missing on a Worker that is older than this app. */
+  claude?: ClaudeStatus;
   now: number;
 }
 
@@ -247,6 +250,31 @@ export class SyncApi {
   }
   finishInbox(id: string): Promise<unknown> {
     return this.json('DELETE', `/api/inbox/${id}`);
+  }
+
+  claudeStatus(): Promise<ClaudeStatus> {
+    return this.json('GET', '/api/claude');
+  }
+  claudeCode(): Promise<{ code: string; expiresAt: number }> {
+    return this.json('POST', '/api/claude/code');
+  }
+  disconnectClaude(): Promise<unknown> {
+    return this.json('DELETE', '/api/claude');
+  }
+  claimFromClaude(): Promise<{ ops: ClaimedOp[] }> {
+    return this.json('POST', '/api/claude/claim');
+  }
+  finishForClaude(id: string): Promise<unknown> {
+    return this.json('DELETE', `/api/claude/ops/${id}`);
+  }
+  claudePicture(file: string): Promise<Uint8Array<ArrayBuffer>> {
+    return this.raw({ method: 'GET', path: `/api/claude/files/${file}` }).then((r) => r.body);
+  }
+  shareWithClaude(place: SharedPlace, hash: string): Promise<unknown> {
+    return this.json('PUT', `/api/claude/places/${place.id}`, { hash, place });
+  }
+  unshareWithClaude(id: string): Promise<unknown> {
+    return this.json('DELETE', `/api/claude/places/${id}`);
   }
 
   storage(): Promise<StorageDetails> {

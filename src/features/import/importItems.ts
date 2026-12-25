@@ -23,6 +23,7 @@ import { findFreeSpot, justifiedRows } from '@/lib/packing';
 import { rectsIntersect, unionRects, type Rect } from '@/lib/geometry';
 import { extensionOf, detectMediaKind } from '@/lib/fileKinds';
 import { newId } from '@/lib/ids';
+import { sha256Hex } from '@/lib/sha256';
 import { en } from '@/i18n/en';
 import { parseFont, readMeta, type FontMeta } from '@/lib/fontRender';
 import { familyKey } from '@/lib/fontFamily';
@@ -579,13 +580,6 @@ async function addFontsToFamilies(
     const name = useLibraryStore.getState().items.get(itemId)?.title ?? '';
     useToastStore.getState().show(en.toasts.addedStyles(files.length, name));
   }
-}
-
-export async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
 }
 
 /** Drag-and-drop, paste, and the browser dev build's Files…/Folder… (no native path dialogs —

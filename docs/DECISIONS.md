@@ -3303,3 +3303,22 @@ The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
   understand each other.
 - **The owner asked for pushes to `main` without a pull request** (2026-12-25), after the tests pass.
 - **Not tested:** a real Pencil, a real JDownloader, real posts, and the small window's corners on Windows.
+
+## Claude, and links from other apps (v0.27.0)
+
+- **Claude works through the owner's own Worker**, with a switch for each notebook and board. See `docs/CLAUDE_PLAN.md`. This changes
+  two rules: what the owner shares can be read by Claude, and the Worker fetches a picture when Claude adds it.
+- **What Claude adds isn't on the undo list of the app**, because it arrives while the owner does something else, and Ctrl+Z would take
+  it away by surprise. The message about it has its own Undo.
+- **The MCP server is written by hand** (one file) instead of with the SDK: it has no sessions and only nine tools.
+- **`marked` reads Claude's Markdown**; the app turns it into page blocks itself, so nothing that a page can't hold gets in. Tables
+  become lists.
+- **The Shortcut refused links.** It sends what is shared as a file, and the Worker only took pictures, videos, fonts and PDFs that way.
+  Now it finds the address in plain text, in Apple's link files and in a web page. A new step in the Shortcut (`X-Link`) says it
+  directly. A Shortcut that was made before keeps working.
+- **Links are kept without tracking** (`igsh`, `utm_…`), and a sent link that is there already isn't added again, also when its video
+  was made and the link itself is gone.
+- **Who made it** goes into Artist when that is empty: from the site's public oEmbed answer (YouTube, TikTok, Vimeo, X, Pinterest), from
+  the page, or from the address. Instagram says it only in the title and description of a page, and not always.
+- **YouTube's cookie page** no longer stands in for the video's title: the oEmbed answer is used.
+- **Not tested:** the real Claude app, a real Shortcut, and the real sites (they can't be reached from where this was built).

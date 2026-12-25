@@ -84,3 +84,9 @@
 .ds-sync__block > .ds-button {
   text-decoration: none;
 }
+.ds-sync__places,
+.ds-sync__places > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}

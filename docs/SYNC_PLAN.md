@@ -51,6 +51,7 @@
 - A phone joins with a code from the PC: one use, ten minutes, and a limit on wrong attempts.
 - Every device has its own token. Cloudflare stores only its hash. The PC can sign any device out.
 - A Shortcut's key can only add things, and only the owner's devices can read.
+- Claude, once the owner connects it, reads and adds to what is shared with it: `docs/CLAUDE_PLAN.md`.
 - Nothing secret is in this public repository.
 
 ## 6. Trying it without Windows or Cloudflare

@@ -24,6 +24,8 @@ interface SyncState {
   /** Originals on Cloudflare that the PC doesn't have yet. */
   waiting: number;
   storageFull: boolean;
+  /** Whether Claude is connected; null while that isn't known. */
+  claude: boolean | null;
 }
 
 export const useSyncStore = create<SyncState>(() => ({
@@ -35,6 +37,7 @@ export const useSyncStore = create<SyncState>(() => ({
   filesLeft: 0,
   waiting: 0,
   storageFull: false,
+  claude: null,
 }));
 
 /** 0 = fine, 1 = getting full, 2 = nearly full, 3 = uploads have stopped. */

@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { devices, expect, test, type Browser, type Page } from '@playwright/test';
 import { newBoard } from './helpers/boards';
 import { inkOn, pointers } from './helpers/ink';
@@ -159,4 +162,117 @@ test('series, notebook pages and writing arrive on the other device', async ({ b
   await phone.getByRole('button', { name: 'Library', exact: true }).tap();
   await phone.getByRole('button', { name: 'Settings' }).tap();
   await syncUntil(phone, pc, async () => expect(await inkOn(pc)).toBeGreaterThan(before * 1.05));
+});
+
+/** What the Claude app does: sign in with the code from the app, then use a tool. */
+async function connectClaude(pc: Page): Promise<(name: string, args?: object) => Promise<string>> {
+  await pc.getByRole('dialog').getByRole('button', { name: 'Claude', exact: true }).click();
+  // The local Worker may remember an earlier run.
+  const address = pc.getByText('/mcp');
+  const disconnect = pc.getByRole('button', { name: 'Disconnect Claude' });
+  await expect(address.or(disconnect)).toBeVisible();
+  await pc.waitForTimeout(500);
+  if (await disconnect.isVisible()) {
+    pc.once('dialog', (dialog) => void dialog.accept());
+    await disconnect.click();
+  }
+  await expect(address).toBeVisible();
+  await pc.getByRole('button', { name: 'Connect Claude' }).click();
+  const code = (await pc.locator('.ds-sync__pair-code').textContent()) ?? '';
+
+  const verifier = 'a-verifier-that-only-the-test-knows-0123456789';
+  const listener = createServer((_, answer) => answer.end('Back in Claude')).listen(0);
+  const callback = `http://localhost:${(listener.address() as AddressInfo).port}/callback`;
+  const page = await pc.context().newPage();
+  await page.goto(
+    `${WEB}api/claude/authorize?${new URLSearchParams({
+      response_type: 'code',
+      client_id: 'claude',
+      redirect_uri: callback,
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      code_challenge_method: 'S256',
+    })}`,
+  );
+  await page.getByLabel('Code').fill(code);
+  await page.getByRole('button', { name: 'Connect' }).click();
+  await expect(page.getByText('Back in Claude')).toBeVisible();
+  const grant = new URL(page.url()).searchParams.get('code') ?? '';
+  await page.close();
+  listener.close();
+
+  const answer = await fetch(`${WEB}api/claude/token`, {
+    method: 'POST',
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code: grant,
+      redirect_uri: callback,
+      code_verifier: verifier,
+    }),
+  });
+  const { access_token } = (await answer.json()) as { access_token: string };
+  await expect(pc.getByText('Claude is connected')).toBeVisible();
+  return async (name, args = {}) => {
+    const response = await fetch(`${WEB}mcp`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name, arguments: args },
+      }),
+    });
+    const { result } = (await response.json()) as { result: { content: { text: string }[] } };
+    return result.content[0].text;
+  };
+}
+
+test('Claude writes in a shared notebook and on a shared board, and nowhere else', async ({
+  browser,
+}) => {
+  const pc = await startPc(browser);
+  await pc.getByRole('button', { name: 'Notebook', exact: true }).click();
+  const notebook = pc.getByRole('region', { name: 'Notebook' });
+  await notebook.getByRole('button', { name: 'New notebook' }).last().click();
+  await notebook.getByLabel('Title of the page').fill('First thoughts');
+  await pc.waitForTimeout(1500);
+  await notebook.getByRole('button', { name: 'Close' }).click();
+  await newBoard(pc, 'Branding');
+  await connectPc(pc);
+  const claude = await connectClaude(pc);
+  expect(await claude('list_shared')).toContain('Nothing is shared yet');
+
+  const settings = pc.getByRole('dialog');
+  await settings.getByRole('switch', { name: 'New notebook' }).click();
+  await settings.getByRole('switch', { name: 'Branding' }).click();
+  await expect.poll(() => claude('list_shared'), { timeout: 15_000 }).toContain('Branding');
+  const shared = JSON.parse(await claude('list_shared')) as Record<string, { id: string }[]>;
+  await claude('write_page', {
+    notebook_id: shared.notebooks[0].id,
+    title: 'Swiss posters',
+    text: '## Grids\n\n- [ ] Visit the museum',
+  });
+  await claude('add_to_board', {
+    board_id: shared.mood_boards[0].id,
+    things: [{ note: 'Less, but better', tags: ['Swiss'] }],
+  });
+
+  await settings.getByRole('button', { name: 'Phone & iPad' }).click();
+  await settings.getByRole('button', { name: 'Sync now' }).click();
+  await expect(pc.getByText('Claude added 2 things while you were talking')).toBeVisible();
+  await pc.keyboard.press('Escape');
+  await pc.getByRole('tab', { name: 'List' }).click();
+  await expect(pc.getByText('Less, but better').first()).toBeAttached();
+  await pc.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(pc.getByLabel('Title of the page')).toHaveValue('Swiss posters');
+  await expect(pc.getByLabel('Text of the page')).toContainText('Visit the museum');
+  await expect(pc.getByLabel('Text of the page')).toContainText('Written by Claude');
+
+  // Off again: Claude can't see the notebook any more.
+  await notebook
+    .getByRole('button', { name: /More for New notebook/ })
+    .last()
+    .click();
+  await pc.getByRole('menuitem', { name: 'Stop sharing with Claude' }).click();
+  await expect.poll(() => claude('list_shared'), { timeout: 15_000 }).toContain('"notebooks": []');
 });

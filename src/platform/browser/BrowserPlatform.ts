@@ -6,6 +6,7 @@ import type {
   SyncBackend,
 } from '@/platform/types';
 import { BrowserShell, notSupported } from './BrowserShell';
+import { sha256Hex } from '@/lib/sha256';
 import { DevSync } from './devSync';
 import { SqlJsDb } from './sqljsDb';
 import {
@@ -22,13 +23,6 @@ import { newId } from '@/lib/ids';
 import { logger } from '@/lib/logger';
 
 const LIBRARY_KEY = 'designspace.library';
-
-async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
 
 export class BrowserPlatform extends BrowserShell implements Platform {
   readonly kind = 'browser';

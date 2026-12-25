@@ -1,9 +1,11 @@
 import type { DbRow, Platform, SyncBackend } from '@/platform/types';
 import { LATEST_SCHEMA_VERSION } from '@/db/migrator';
 import { newId } from '@/lib/ids';
+import { sha256Hex } from '@/lib/sha256';
 import { logger } from '@/lib/logger';
 import { useSettingsStore } from '@/state/settingsStore';
 import { SyncApi, SyncError, type PullResponse } from './api';
+import type { ClaudeOp, ClaudeStatus, SharedPlace } from './claudeTypes';
 import { FilesSync, isHeic, type FilesHooks } from './files';
 import { gateOf, type WriteGate } from './gate';
 import { noteOwnFiles, notePaths, noteRemote } from './local';
@@ -23,6 +25,12 @@ export interface EngineHooks extends Omit<FilesHooks, 'onProgress'> {
   onReplaced(): Promise<void>;
   addText(text: string): Promise<unknown>;
   addFile(bytes: Uint8Array<ArrayBuffer>, name: string | null, type: string | null): Promise<void>;
+  /** Does in the library what Claude did in a conversation. */
+  doForClaude(op: ClaudeOp): Promise<void>;
+  /** All that was waiting is done: tell the owner. */
+  onClaudeDone(): void;
+  /** The notebooks and mood boards that are shared with Claude. */
+  sharedWithClaude(): Promise<SharedPlace[]>;
 }
 
 interface SyncStateRow extends DbRow {
@@ -42,6 +50,8 @@ const LONGEST_WAIT = 10 * 60_000;
 const SNAPSHOT_AFTER = 500;
 /** A phone leaves what the Shortcut sent to the PC, unless the PC doesn't take it. */
 const PC_FIRST = 2 * 60_000;
+/** What Claude did but can't be done here is given up after this many tries: the rest waits for it. */
+const CLAUDE_TRIES = 5;
 /** Unsent changes that are carried over to another library's data. */
 const CARRY = 'sync_carry';
 /** What this library's changes were read with: the version of the database, and how far to read
@@ -62,6 +72,7 @@ export class SyncEngine {
   private started = false;
   private stops: (() => void)[] = [];
   private inboxFailed = new Map<string, number>();
+  private claudeFailed = new Map<string, number>();
 
   constructor(platform: Platform, backend: SyncBackend, hooks: EngineHooks) {
     this.platform = platform;
@@ -197,6 +208,7 @@ export class SyncEngine {
     if (this.backend.role === 'pc') await this.maybeSnapshot(pulled.snapshotSeq);
 
     await this.takeInbox(pulled);
+    if (pulled.claude) await this.withClaude(pulled.claude);
     const more = await this.files.run(pulled, () => !this.again);
     if (more) this.again = true;
   }
@@ -418,5 +430,60 @@ export class SyncEngine {
         this.inboxFailed.set(id, this.hooks.now() + LONGEST_WAIT);
       }
     }
+  }
+
+  // ------------------------------------------------------------------------------ Claude
+
+  private async withClaude(status: ClaudeStatus): Promise<void> {
+    useSyncStore.setState({ claude: status.connected });
+    if (status.waiting > 0 && !(await this.takeFromClaude())) return;
+    await this.shareWithClaude(status);
+  }
+
+  /** Does what Claude did since the last time, in order. Returns whether nothing is left. */
+  private async takeFromClaude(): Promise<boolean> {
+    for (;;) {
+      const { ops } = await this.api.claimFromClaude();
+      if (ops.length === 0) {
+        this.hooks.onClaudeDone();
+        const { waiting } = await this.api.claudeStatus(); // another device may be busy with some
+        return waiting === 0;
+      }
+      for (const { id, op } of ops) {
+        try {
+          await this.hooks.doForClaude(op);
+        } catch (err) {
+          if (err instanceof SyncError) throw err;
+          const tries = (this.claudeFailed.get(id) ?? 0) + 1;
+          this.claudeFailed.set(id, tries);
+          logger.error('Sync: could not add what Claude sent', err);
+          if (tries < CLAUDE_TRIES) {
+            this.hooks.onClaudeDone();
+            return false;
+          }
+        }
+        await this.api.finishForClaude(id);
+      }
+      this.again = true; // the other devices want to see it
+    }
+  }
+
+  /** Keeps what Claude can read the same as the library, and takes away what isn't shared. */
+  private async shareWithClaude({ connected, places }: ClaudeStatus): Promise<void> {
+    const shared = connected ? await this.hooks.sharedWithClaude() : [];
+    for (const place of shared) {
+      const hash = await sha256Hex(new TextEncoder().encode(JSON.stringify(place)));
+      if (places[place.id] === hash) continue;
+      try {
+        await this.api.shareWithClaude(place, hash);
+      } catch (err) {
+        // Claude added something, or was disconnected, just now: the next round sees it.
+        const later = ['claude_waiting', 'not_connected'];
+        if (err instanceof SyncError && later.includes(err.code)) return;
+        throw err;
+      }
+    }
+    for (const id of Object.keys(places))
+      if (!shared.some((place) => place.id === id)) await this.api.unshareWithClaude(id);
   }
 }

@@ -21,6 +21,8 @@ interface SettingsState {
   seriesTemplates: SeriesTemplate[];
   /** The owner's own colours for writing, newest first (Patch 4 · 5). */
   inkColors: string[];
+  /** The notebooks and mood boards that Claude may read and add to (docs/CLAUDE_PLAN.md). */
+  sharedWithClaude: string[];
 }
 
 export const useSettingsStore = create<SettingsState>(() => ({
@@ -31,4 +33,5 @@ export const useSettingsStore = create<SettingsState>(() => ({
   likedColors: [],
   seriesTemplates: [],
   inkColors: [],
+  sharedWithClaude: [],
 }));

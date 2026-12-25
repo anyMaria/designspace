@@ -13,7 +13,16 @@ import { getFontIngestQueue } from '@/workers/fontIngestQueue';
 import { getPdfIngestQueue } from '@/workers/pdfIngestQueue';
 import { getVideoIngestQueue } from '@/workers/videoIngestQueue';
 import { en } from '@/i18n/en';
+import { useHistoryStore } from '@/commands/history';
+import { createCompositeCommand } from '@/commands/composite';
+import { switchSpace } from '@/features/boards/switchSpace';
+import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
+import { useSettingsStore } from '@/state/settingsStore';
+import { isTablet } from '@/web/device';
+import { doForClaude, type Added } from './claude';
+import { sharedPlaces } from './claudePlaces';
 import { SyncEngine } from './engine';
+import { gateOf } from './gate';
 import { addSentFile, addText } from './inbox';
 import { makeLightCopy } from './lightQueue';
 import { refreshItems, refreshStores, reloadStores, type Changed } from './refresh';
@@ -24,7 +33,8 @@ let engine: SyncEngine | null = null;
 
 export function getSync(platform: Platform): SyncEngine | null {
   if (!platform.sync) return null;
-  engine ??= new SyncEngine(platform, platform.sync, {
+  if (engine) return engine;
+  const sync = new SyncEngine(platform, platform.sync, {
     makeLight: makeLightCopy,
     onPickedUp: (hash, ids) => onPickedUp(platform, hash, ids),
     onOrphan: async ({ hash, name, size, type }, relPath) => {
@@ -49,9 +59,51 @@ export function getSync(platform: Platform): SyncEngine | null {
     onReplaced: () => reloadStores(platform),
     addText: (text) => addText(platform, text),
     addFile: (bytes, name, type) => addSentFile(platform, bytes, name, type),
+    doForClaude: async (op) => {
+      const did = await doForClaude(platform, op, (file) => sync.api.claudePicture(file));
+      if (did) fromClaude.push(did);
+    },
+    onClaudeDone: () => tellAboutClaude(platform),
+    sharedWithClaude: () => {
+      const { sharedWithClaude: ids } = useSettingsStore.getState();
+      return ids.length === 0
+        ? Promise.resolve([])
+        : gateOf(platform).steady((db) => sharedPlaces(db, ids));
+    },
     now: () => Date.now(),
   });
-  return engine;
+  engine = sync;
+  return sync;
+}
+
+let fromClaude: Added[] = [];
+
+/** One message for everything Claude added, however much it was. */
+function tellAboutClaude(platform: Platform): void {
+  const all = fromClaude;
+  fromClaude = [];
+  if (all.length === 0) return;
+  // A phone shows a board only after its own way of opening it.
+  const canShowBoard = platform.kind !== 'web' || isTablet();
+  const place = all
+    .map((a) => a.place)
+    .find((p) => p?.kind === 'page' || (p?.kind === 'board' && canShowBoard));
+  const undo = createCompositeCommand(en.claude.undoLabel, all.map((a) => a.undo).reverse());
+  useToastStore.getState().show(all.length === 1 ? all[0].message : en.claude.did(all.length), {
+    duration: 12_000,
+    onAction: () => void useHistoryStore.getState().execute(undo),
+    ...(place && {
+      secondaryLabel: en.toasts.show,
+      onSecondary: () => {
+        const ui = usePlaygroundUiStore.getState();
+        if (place.kind === 'page') ui.openPage(place.notebookId, place.id);
+        else {
+          ui.close();
+          void switchSpace(platform, place.id);
+        }
+      },
+    }),
+  });
 }
 
 /** Items whose file has just arrived in the library: prepare the ones the phone hadn't. */

@@ -75,9 +75,18 @@ export async function startLocalWorker(): Promise<LocalWorker> {
       const list = await env.FILES.list();
       if (list.objects.length > 0) await env.FILES.delete(list.objects.map((o) => o.key));
       await env.DB.batch(
-        ['files', 'changes', 'requests', 'inbox', 'devices', 'pair_codes'].map((t) =>
-          env.DB.prepare(`DELETE FROM ${t}`),
-        ),
+        [
+          'files',
+          'changes',
+          'requests',
+          'inbox',
+          'devices',
+          'pair_codes',
+          'claude_codes',
+          'claude_tokens',
+          'claude_places',
+          'claude_ops',
+        ].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
       );
       await env.DB.prepare(
         `UPDATE state SET epoch = NULL, snapshot_key = NULL, snapshot_seq = 0, pruned_to = 0,

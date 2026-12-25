@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Images, Inbox, LayoutGrid, NotebookPen, Plus } from 'lucide-react';
 import type { Platform } from '@/platform';
 import type { Engine } from '@/canvas/Engine';
+import { ClaudeSection } from '@/features/claude/ClaudeSection';
 import { switchSpace } from '@/features/boards/switchSpace';
 import { ThumbnailDialog } from '@/features/details/ThumbnailDialog';
 import { ConnectionLabelDialog } from '@/features/connections/ConnectionLabelDialog';
@@ -116,6 +117,8 @@ export function MobileShell({
           <div className="ds-m-scroll">
             <div className="ds-m-pad">
               <DeviceSection platform={platform} />
+              <h2 className="ds-m-pad__title">{en.settings.nav.claude}</h2>
+              <ClaudeSection platform={platform} />
             </div>
           </div>
         </section>

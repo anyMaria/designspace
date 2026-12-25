@@ -48,7 +48,12 @@ export interface NewFile {
 
 /** Books room for a file before a byte arrives. In one statement, so two devices uploading at once
  * can't both take the last of the space. */
-export async function reserve(env: Env, file: NewFile, device: Device, now: number): Promise<void> {
+export async function reserve(
+  env: Env,
+  file: NewFile,
+  device: Pick<Device, 'id'>,
+  now: number,
+): Promise<void> {
   const previous = await fileRow(env, file.key);
   if (previous?.upload_id) await abort(env, file.key, previous.upload_id);
   const freed = previous && previous.state !== 'done' ? previous.size : 0;
@@ -427,6 +432,18 @@ export async function cleanFiles(env: Env, now: number): Promise<void> {
   await removeFiles(
     env,
     stale.map((r) => r.key),
+  );
+
+  // Pictures for Claude that never became part of something it added.
+  const { results: left } = await env.DB.prepare(
+    `SELECT key FROM files WHERE device = 'claude' AND created_at < ?
+       AND NOT EXISTS (SELECT 1 FROM claude_ops WHERE instr(body, substr(key, 3)) > 0) LIMIT 500`,
+  )
+    .bind(now - STALE_UPLOAD)
+    .all<{ key: string }>();
+  await removeFiles(
+    env,
+    left.map((r) => r.key),
   );
 
   await env.DB.prepare(

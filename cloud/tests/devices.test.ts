@@ -8,6 +8,9 @@ import { installGate } from '@/sync/gate';
 import { SyncEngine } from '@/sync/engine';
 import type { LightResult } from '@/sync/light';
 import { SyncError } from '@/sync/api';
+import { sharedPlaces } from '@/sync/claudePlaces';
+import type { ClaudeOp } from '@/sync/claudeTypes';
+import { addOp, allPlaces } from '../src/claude/store';
 import { ORIGIN, requestVia, SETUP_KEY, startLocalWorker, type LocalWorker } from './localWorker';
 
 /** Whole devices (the real sync engine, the real database) against the real Worker. */
@@ -37,6 +40,10 @@ class Device {
     bytes: bytesOf(`light ${file.size}`),
     type: 'image/webp',
   });
+  /** What it was told to do for Claude, and what it shares with it. */
+  claude: ClaudeOp[] = [];
+  whenClaude: () => Promise<void> = () => Promise.resolve();
+  shared: string[] = [];
   platform!: Platform;
   engine!: SyncEngine;
   db!: Platform['db'];
@@ -103,6 +110,12 @@ class Device {
       onReplaced: () => Promise.resolve(),
       addText: async (text) => this.note(800, text),
       addFile: async (bytes, name) => this.addFile(801, name ?? 'x.jpg', bytes),
+      doForClaude: (op) => {
+        this.claude.push(op);
+        return this.whenClaude();
+      },
+      onClaudeDone: () => undefined,
+      sharedWithClaude: () => sharedPlaces(this.db, this.shared),
       now: () => this.time,
     });
   }
@@ -405,5 +418,71 @@ describe('a library on several devices', () => {
     await pc.sync();
     await pc.sync();
     expect(await pc.titles()).toEqual(['Look at this']);
+  });
+});
+
+describe('Claude', () => {
+  /** As if the owner had let it in. */
+  const letIn = (): Promise<unknown> =>
+    local.env.DB.prepare(
+      "INSERT INTO claude_tokens (hash, kind, created_at, expires_at) VALUES ('x', 'refresh', 0, ?)",
+    )
+      .bind(Date.now() + 1e9)
+      .run();
+  const send = (op: ClaudeOp): Promise<void> => addOp(local.env, op, [], Date.now());
+  const tag = (name: string): ClaudeOp => ({ type: 'tags', itemIds: [], tags: [name] });
+  const seen = async () => (await allPlaces(local.env)).map((p) => [p.name, p.pages?.length]);
+
+  it('can read what is shared while it is connected, and nothing after', async () => {
+    const pc = await newPc();
+    await pc.note(11, 'A page');
+    await pc.notebook(12, 11);
+    pc.shared = [id(12), id(99)];
+    await pc.sync();
+    expect(await seen()).toEqual([]);
+    await letIn();
+    await pc.sync();
+    expect(await seen()).toEqual([['Lessons', 1]]);
+
+    // Every device makes the same copy, so they don't take turns replacing it.
+    const phone = await newPhone(pc);
+    phone.shared = pc.shared;
+    await phone.sync();
+    await phone.sync();
+    expect(phone.sent.filter((s) => s.includes('/places/'))).toEqual([]);
+
+    pc.shared = [];
+    await pc.sync();
+    expect(await seen()).toEqual([]);
+  });
+
+  it('has its work done once and in order, by one device', async () => {
+    const pc = await newPc();
+    await pc.sync();
+    const phone = await newPhone(pc);
+    await phone.sync();
+    for (const name of ['a', 'b', 'c']) await send(tag(name));
+    phone.whenClaude = () =>
+      phone.claude.length > 1 ? Promise.reject(new Error('no')) : Promise.resolve();
+    await phone.sync();
+    await pc.sync();
+    expect(pc.claude).toEqual([]); // the phone is still busy with it
+    phone.whenClaude = () => Promise.resolve();
+    await phone.sync();
+    expect(phone.claude).toEqual(['a', 'b', 'b', 'c'].map(tag));
+    await pc.sync();
+    expect(pc.claude).toEqual([]);
+  });
+
+  it('gives up something impossible instead of waiting for it forever', async () => {
+    const pc = await newPc();
+    await pc.sync();
+    await send(tag('impossible'));
+    pc.whenClaude = () => Promise.reject(new Error('no'));
+    for (let i = 0; i < 5; i++) await pc.sync();
+    pc.whenClaude = () => Promise.resolve();
+    await send(tag('fine'));
+    await pc.sync();
+    expect(pc.claude.at(-1)).toEqual(tag('fine'));
   });
 });

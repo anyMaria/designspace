@@ -77,3 +77,11 @@ export function linkKey(url: URL): string {
   const host = url.hostname.replace(/^(www|m)\./, '');
   return `${host}${url.pathname.replace(/\/+$/, '')}${query ? `?${query}` : ''}${url.hash}`;
 }
+
+/** The address without what sites add to follow who shared it. */
+export function cleanLink(url: URL): URL {
+  const clean = new URL(url);
+  for (const name of [...clean.searchParams.keys()])
+    if (TRACKING.test(name)) clean.searchParams.delete(name);
+  return clean;
+}

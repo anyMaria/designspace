@@ -203,6 +203,7 @@ export const SHARED_SETTINGS = [
   'snapping',
   'seriesTemplates',
   'inkColors',
+  'sharedWithClaude',
 ];
 
 /** The pseudo-field that says whether the row itself exists. */

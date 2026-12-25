@@ -37,6 +37,8 @@ export interface LinkMeta {
   /** Every picture the page offers, best first (Patch 3 · B3). Links fetched before v0.16 lack it. */
   imageCandidates?: string[];
   faviconUrl: string | null;
+  /** Who made it, as the page or the site says. Links fetched before v0.27 lack it. */
+  author?: string | null;
   /** Set by the app when the link was read: which fetcher made this (2 = Patch 3's) … */
   fetcherV?: number;
   /** … and that no picture could be found or downloaded for it. */

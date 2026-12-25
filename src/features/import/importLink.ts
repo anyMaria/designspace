@@ -13,7 +13,8 @@ import {
   type DropPoint,
   type PlacementTarget,
 } from './importItems';
-import { isGate } from '@/lib/linkKinds';
+import { creatorOf } from '@/lib/creator';
+import { cleanLink, isGate } from '@/lib/linkKinds';
 import { looksLikeImageUrl } from '@/lib/urlDetect';
 import { getFilesOfNewLink } from '@/features/downloads/getFiles';
 import { candidatesOf, importFirstImage } from './linkCover';
@@ -114,6 +115,15 @@ async function createLinkRow(
   return id;
 }
 
+/** Who made it, unless the owner wrote a name there. */
+async function setCreator(platform: Platform, id: string, artist: string | null): Promise<void> {
+  const item = useLibraryStore.getState().items.get(id);
+  if (!item || item.artist || !artist) return;
+  await platform.db.execute('UPDATE items SET artist = ? WHERE id = ?', [artist, id]);
+  const now = useLibraryStore.getState().items.get(id) ?? item;
+  useLibraryStore.getState().upsertItem({ ...now, artist });
+}
+
 async function markLinkReady(platform: Platform, id: string): Promise<void> {
   const now = new Date().toISOString();
   await platform.db.execute(
@@ -144,14 +154,20 @@ export async function enrichLink(platform: Platform, id: string, url: string): P
     // Instagram and others send visitors without an account to a sign-in page. That is not the
     // post: keep the link as it was added.
     if (isGate(new URL(url), new URL(fetched.finalUrl))) {
+      await setCreator(platform, id, creatorOf(url, null));
       await markFetchFailed(platform, id);
       return;
     }
-    const title = fetched.title || fetched.siteName || safeHostname(fetched.finalUrl);
-
     const before = useLibraryStore.getState().items.get(id);
+    // A link that came with a name (from Claude) keeps it.
+    const named = !before?.linkMeta && before?.title && before.title !== safeHostname(url);
+    const title = named
+      ? before.title
+      : fetched.title || fetched.siteName || safeHostname(fetched.finalUrl);
+
     const existingCover = before?.coverPath ?? null;
     const cover = await importFirstImage(candidatesOf(fetched), (u) => platform.media.importUrl(u));
+    const address = cleanLink(new URL(fetched.finalUrl)).toString();
     const { files, filesProblem, filesAnySize } = before?.linkMeta ?? {};
     const meta = {
       ...fetched,
@@ -162,14 +178,15 @@ export async function enrichLink(platform: Platform, id: string, url: string): P
 
     await platform.db.execute(
       'UPDATE items SET title = ?, url = ?, link_meta = ?, updated_at = ? WHERE id = ?',
-      [title, fetched.finalUrl, JSON.stringify(meta), now(), id],
+      [title, address, JSON.stringify(meta), now(), id],
     );
     const current = useLibraryStore.getState().items.get(id);
     if (current) {
       useLibraryStore
         .getState()
-        .upsertItem({ ...current, title, url: fetched.finalUrl, linkMeta: meta, updatedAt: now() });
+        .upsertItem({ ...current, title, url: address, linkMeta: meta, updatedAt: now() });
     }
+    await setCreator(platform, id, creatorOf(url, fetched));
 
     if (!cover) {
       await markLinkReady(platform, id);
@@ -190,6 +207,7 @@ export async function enrichLink(platform: Platform, id: string, url: string): P
     getIngestQueue(platform).enqueue([{ itemId: id, relPath: cover.relPath, mime: cover.mime }]);
   } catch (err) {
     logger.warn(`Link metadata fetch failed for ${id}`, err);
+    await setCreator(platform, id, creatorOf(url, null));
     await markFetchFailed(platform, id);
   }
 }
@@ -272,11 +290,12 @@ const READ_AT_ONCE = 3;
  * sharpens once that finishes, the same "placeholder then sharpen" feel as every other kind. */
 export async function importLinks(
   platform: Platform,
-  urls: URL[],
+  given: URL[],
   dropPoint: DropPoint,
   offline: boolean,
 ): Promise<void> {
-  if (urls.length === 0) return;
+  if (given.length === 0) return;
+  const urls = given.map(cleanLink);
   const plan = await planBatchPlacements(platform, dropPoint, urls.length);
   const online = !offline && platform.net.enabled();
   const added: string[] = [];

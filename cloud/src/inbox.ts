@@ -14,6 +14,38 @@ interface InboxRow {
   text: string | null;
 }
 
+const MAX_SHARED = 3 * 1024 * 1024;
+// eslint-disable-next-line no-control-regex -- an address ends where such a character is
+const ADDRESS = /https?:\/\/[^\s<>"'\\\x00-\x1f\x7f-\uffff]+/g;
+
+/** An app on an iPhone shares a link in one of many shapes: plain text, a small file that holds the
+ * address, or the page itself. */
+async function sharedText(request: Request): Promise<string | null> {
+  const named = request.headers.get('X-Link')?.trim() ?? '';
+  if (/^https?:\/\/\S+$/.test(named) && named.length < 4000) return named;
+  if (Number(request.headers.get('Content-Length') ?? 0) > MAX_SHARED) return null;
+  const text = new TextDecoder().decode(await request.arrayBuffer()).trim();
+  if (/<html|<head|<!doctype html/i.test(text)) {
+    const tag =
+      /<(?:meta|link)\b[^>]*(?:property=["']og:url["']|rel=["']canonical["'])[^>]*>/i.exec(
+        text,
+      )?.[0];
+    const address = /(?:content|href)=["'](https?:[^"']+)["']/i.exec(tag ?? '')?.[1];
+    return address?.replace(/&amp;/g, '&') ?? null;
+  }
+  // A property list (.webloc) also names Apple's own page about them.
+  if (/^(bplist|<\?xml)/.test(text))
+    return (
+      text
+        .match(ADDRESS)
+        ?.find((a) => !a.includes('apple.com/DTDs'))
+        ?.replace(/&amp;/g, '&') ?? null
+    );
+  // eslint-disable-next-line no-control-regex -- what is not text at all
+  if (/[\x00-\x08\ufffd]/.test(text)) return null;
+  return text.slice(0, 20_000) || null;
+}
+
 /** POST /api/inbox: a file as the request's body, or JSON { text } with a link or some words. */
 export async function addToInbox(
   request: Request,
@@ -23,15 +55,22 @@ export async function addToInbox(
 ): Promise<Response> {
   const id = crypto.randomUUID();
   const type = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
-  if (type === 'application/json') {
-    const text = optStr((await readJson(request)).text, 20_000);
-    if (!text) throw new ApiError(400, 'empty');
+  const addText = async (text: string): Promise<Response> => {
     await env.DB.prepare('INSERT INTO inbox (id, text, created_at) VALUES (?, ?, ?)')
       .bind(id, text, now)
       .run();
     return json({ ok: true });
+  };
+  if (type === 'application/json') {
+    const text = optStr((await readJson(request)).text, 20_000);
+    if (!text) throw new ApiError(400, 'empty');
+    return addText(text);
   }
-  if (!/^(image|video|font)\/|^application\/pdf$/.test(type)) throw new ApiError(415, 'bad_type');
+  if (!/^(image|video|font)\/|^application\/pdf$/.test(type)) {
+    const text = await sharedText(request);
+    if (!text) throw new ApiError(415, 'bad_type');
+    return addText(text);
+  }
   const size = int(request.headers.get('Content-Length') ?? '', 'bad_size');
   if (size === 0 || !request.body) throw new ApiError(400, 'empty');
   const encodedName = optStr(request.headers.get('X-Name'), 900);

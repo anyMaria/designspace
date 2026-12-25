@@ -8,6 +8,7 @@ import { createSavePageCommand, type PageText } from '@/commands/notebookCommand
 import { itemsOnPage, onlyOnPages } from '@/lib/pages';
 import { useLibraryStore } from '@/state/libraryStore';
 import type { Item } from '@/state/types';
+import { keepDraft } from './openDrafts';
 
 const IDLE_MS = 1200;
 const same = (a: PageText, b: PageText): boolean =>
@@ -35,6 +36,8 @@ export function usePageDraft(platform: Platform, page: Item, editor: Editor | nu
     await createSavePageCommand(platform, page.id, before, next).do();
   }, [platform, page.id]);
 
+  useEffect(() => keepDraft(page.id, write), [page.id, write]);
+
   const touch = useCallback((): void => {
     dirty.current = true;
     window.clearTimeout(timer.current);
@@ -58,7 +61,10 @@ export function usePageDraft(platform: Platform, page: Item, editor: Editor | nu
     if (!editor || dirty.current || same(now, saved.current)) return;
     saved.current = now;
     title.current = page.title;
+    const { from, to } = editor.state.selection;
     editor.commands.setContent(page.body as object, { emitUpdate: false });
+    const end = editor.state.doc.content.size;
+    editor.commands.setTextSelection({ from: Math.min(from, end), to: Math.min(to, end) });
     doc.current = editor.state.doc;
   }, [editor, page.title, page.body]);
 

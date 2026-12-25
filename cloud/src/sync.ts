@@ -1,3 +1,4 @@
+import { statusOf } from './claude/store';
 import { LOG_KEEP, MAX_PUSH_BYTES, STORAGE, type Device, type Env } from './env';
 import { checkKey, fileRow, removeFiles, serveFile } from './files';
 import { ApiError, int, json, readJson, str } from './http';
@@ -74,6 +75,7 @@ export async function pull(env: Env, device: Device, url: URL, now: number): Pro
     pickups: device.kind === 'pc' ? pickups.results : [],
     requests: device.kind === 'pc' ? requests.results.map((r) => r.hash) : [],
     inbox: inbox.results.map((r) => ({ id: r.id, type: r.type, createdAt: r.created_at })),
+    claude: await statusOf(env, now),
     now,
   });
 }

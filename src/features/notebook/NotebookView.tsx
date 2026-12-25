@@ -11,6 +11,7 @@ import {
   NotebookPen,
   PenLine,
   Plus,
+  Sparkles,
   SquarePen,
   Trash2,
   X,
@@ -33,6 +34,7 @@ import { changed, createRowsCommand } from '@/commands/rowCommands';
 import type { Command } from '@/commands/types';
 import { Button, IconButton, Menu, type MenuEntry } from '@/design/components';
 import { noteColorNames, noteColors, type NoteColor } from '@/design/tokens';
+import { shareWithClaude, useClaudeSwitch } from '@/features/claude/share';
 import { hasDrawing, pagesByNotebook, pagesWith } from '@/lib/pages';
 import { useBoardStore } from '@/state/boardStore';
 import { useLibraryStore } from '@/state/libraryStore';
@@ -331,6 +333,7 @@ function NotebookHead({
   onAdd: () => void;
 }) {
   const [menu, setMenu] = useState(false);
+  const claude = useClaudeSwitch(notebook.id);
   const set = (patch: Partial<Notebook>): Promise<void> =>
     run(createRowsCommand(platform, 'Edit notebook', changed('notebooks', notebook.id, patch)));
 
@@ -383,6 +386,16 @@ function NotebookHead({
               </div>
             ),
           },
+          ...(claude.show
+            ? [
+                {
+                  id: 'claude',
+                  label: claude.on ? en.claude.stopSharing : en.claude.share,
+                  icon: <Sparkles size={16} />,
+                  onSelect: () => void shareWithClaude(platform, notebook, !claude.on),
+                },
+              ]
+            : []),
           {
             id: 'remove',
             label: t.removeNotebook,

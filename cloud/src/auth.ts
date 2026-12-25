@@ -19,15 +19,15 @@ function hex(buffer: ArrayBuffer): string {
   return [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function sha256(text: string): Promise<string> {
+export async function sha256(text: string): Promise<string> {
   return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
 }
 
-function randomToken(): string {
+export function randomToken(): string {
   return hex(crypto.getRandomValues(new Uint8Array(32)).buffer);
 }
 
-function randomCode(): string {
+export function randomCode(): string {
   let code = '';
   while (code.length < CODE_LENGTH) {
     const [byte] = crypto.getRandomValues(new Uint8Array(1));

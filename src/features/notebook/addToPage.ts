@@ -1,8 +1,9 @@
 import type { Platform } from '@/platform/types';
-import { createRow, findByHash, sha256Hex } from '@/features/import/importItems';
+import { createRow, findByHash } from '@/features/import/importItems';
 import { readableFiles } from '@/features/import/readableFiles';
 import { detectMediaKind, extensionOf } from '@/lib/fileKinds';
 import { logger } from '@/lib/logger';
+import { sha256Hex } from '@/lib/sha256';
 import { useImportStore } from '@/state/importStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useToastStore } from '@/state/toastStore';

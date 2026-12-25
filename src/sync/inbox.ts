@@ -9,6 +9,7 @@ import {
 import { newId } from '@/lib/ids';
 import { emptyNoteBody } from '@/lib/noteText';
 import { detectMediaKind } from '@/lib/fileKinds';
+import { cleanLink, linkKey, linksOnly } from '@/lib/linkKinds';
 import { refreshStores } from './refresh';
 import { isHeic } from './files';
 
@@ -44,12 +45,38 @@ export function firstUrl(text: string): string | null {
   }
 }
 
-/** A link if there is one in it, otherwise a note. */
-export async function addText(platform: Platform, text: string): Promise<string> {
-  const at = await spot(platform);
+/** The item for this address, also when a video was made from it. */
+async function alreadyThere(platform: Platform, url: string): Promise<string | null> {
+  const key = linkKey(new URL(url));
+  const rows = await platform.db.select(
+    `SELECT id, COALESCE(url, source_url) AS address FROM items
+      WHERE deleted_at IS NULL AND COALESCE(url, source_url) LIKE '%' || ? || '%'`,
+    [new URL(url).hostname.replace(/^(www|m)\./, '')],
+  );
+  const same = rows.find(({ address }) => {
+    try {
+      return linkKey(new URL(String(address))) === key;
+    } catch {
+      return false;
+    }
+  });
+  return same ? String(same.id) : null;
+}
+
+/** A link if there is one in it, otherwise a note. Several links are an item each. */
+export async function addText(platform: Platform, text: string): Promise<void> {
+  const links = linksOnly(text).map((url) => url.toString());
+  if (links.length > 1) for (const link of links) await addOne(platform, link);
+  else await addOne(platform, text);
+}
+
+async function addOne(platform: Platform, text: string): Promise<void> {
   const id = newId();
   const now = new Date().toISOString();
-  const url = firstUrl(text);
+  const found = firstUrl(text);
+  const url = found && cleanLink(new URL(found)).toString();
+  if (url && (await alreadyThere(platform, url))) return;
+  const at = await spot(platform);
   if (url) {
     await platform.db.batch([
       {
@@ -90,7 +117,6 @@ export async function addText(platform: Platform, text: string): Promise<string>
   );
   // Only the PC may go and look at the page; from a phone it travels as "pending".
   if (url && platform.net.enabled()) void enrichNewLink(platform, id, url);
-  return id;
 }
 
 /** iPhone photos in Apple's own format, which Windows can't show: a full-size JPEG instead, as the
