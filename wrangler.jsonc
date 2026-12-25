@@ -19,6 +19,8 @@
   "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "LibraryStore" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LibraryStore"] }],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "designspace-files" }],
+  // Cloudflare also builds every pull request. Those test copies get no database and no files.
+  "previews": {},
   // Every hour: expired "Get original" copies, abandoned uploads, old change-log entries.
   "triggers": { "crons": ["17 * * * *"] },
   "observability": { "enabled": false },
