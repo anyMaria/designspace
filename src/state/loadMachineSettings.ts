@@ -15,6 +15,7 @@ interface MachineSettingsJson {
   keepRunning?: boolean;
   jdownloader?: boolean;
   jdHintShown?: boolean;
+  jdOldOffered?: boolean;
   quickShortcut?: boolean;
   dotGridDensity?: DotGridDensity;
   reduceMotion?: ReduceMotionSetting;
@@ -29,6 +30,7 @@ function isRelevantChange(state: MachineSettingsJson, prev: MachineSettingsJson)
     state.keepRunning !== prev.keepRunning ||
     state.jdownloader !== prev.jdownloader ||
     state.jdHintShown !== prev.jdHintShown ||
+    state.jdOldOffered !== prev.jdOldOffered ||
     state.quickShortcut !== prev.quickShortcut ||
     state.dotGridDensity !== prev.dotGridDensity ||
     state.reduceMotion !== prev.reduceMotion
@@ -55,6 +57,7 @@ export async function loadMachineSettings(platform: Platform): Promise<void> {
     ...(parsed.keepRunning !== undefined && { keepRunning: parsed.keepRunning }),
     ...(parsed.jdownloader !== undefined && { jdownloader: parsed.jdownloader }),
     ...(parsed.jdHintShown !== undefined && { jdHintShown: parsed.jdHintShown }),
+    ...(parsed.jdOldOffered !== undefined && { jdOldOffered: parsed.jdOldOffered }),
     ...(parsed.quickShortcut !== undefined && { quickShortcut: parsed.quickShortcut }),
     ...(parsed.dotGridDensity !== undefined && { dotGridDensity: parsed.dotGridDensity }),
     ...(parsed.reduceMotion !== undefined && { reduceMotion: parsed.reduceMotion }),
@@ -79,6 +82,7 @@ export function startMachineSettingsPersistence(platform: Platform): void {
       keepRunning: state.keepRunning,
       jdownloader: state.jdownloader,
       jdHintShown: state.jdHintShown,
+      jdOldOffered: state.jdOldOffered,
       quickShortcut: state.quickShortcut,
       dotGridDensity: state.dotGridDensity,
       reduceMotion: state.reduceMotion,

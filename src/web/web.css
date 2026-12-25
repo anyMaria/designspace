@@ -25,6 +25,13 @@ canvas {
   [contenteditable] {
     font-size: 16px !important;
   }
+  /* Titles that are fields are larger anyway. */
+  .ds-page__title {
+    font-size: 32px !important;
+  }
+  .ds-place__name {
+    font-size: var(--text-xl) !important;
+  }
   .ds-chip {
     height: 34px;
   }

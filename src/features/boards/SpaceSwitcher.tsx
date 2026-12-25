@@ -5,6 +5,7 @@ import type { Platform } from '@/platform/types';
 import { useBoardStore } from '@/state/boardStore';
 import { useBoardUiStore } from '@/state/boardUiStore';
 import { useLibraryStore } from '@/state/libraryStore';
+import { useQuickAddStore } from '@/state/quickAddStore';
 import { useTrashUiStore } from '@/state/trashUiStore';
 import { useHistoryStore } from '@/commands/history';
 import { createCreateBoardCommand } from '@/commands/boardCommands';
@@ -248,6 +249,8 @@ export function SpaceSwitcher({
   const boards = useBoardStore((s) => s.boards);
   const currentBoardId = useBoardStore((s) => s.currentBoardId);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  // Quick add covers the app, which has a switcher of its own: only one of them may answer.
+  const quickAdd = useQuickAddStore((s) => s.open);
 
   const currentName = useMemo(() => {
     const current = currentBoardId ? boards.get(currentBoardId) : null;
@@ -279,7 +282,7 @@ export function SpaceSwitcher({
         <span className="font-display">{currentName}</span>
         <ChevronDown size={16} strokeWidth={1.75} />
       </button>
-      {switcherOpen && anchor && (
+      {switcherOpen && anchor && placesOnly === quickAdd && (
         <SwitcherPanel
           platform={platform}
           libraryBoardId={libraryBoardId}

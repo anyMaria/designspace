@@ -248,10 +248,16 @@ export const inkStyle = {
     colors.lavender,
     colors.canvas,
   ].map(hex),
-  widths: { pen: [2.5, 5, 10], highlighter: [12, 22, 36] },
+  /** The eraser's are how wide a way it rubs out. */
+  widths: { pen: [2.5, 5, 10], highlighter: [12, 22, 36], eraser: [12, 24, 48] },
   highlighterAlpha: 0.4,
-  eraserRadiusPx: 12,
   /** Points nearer than this on the screen are left out. */
   nearestPx: 1.5,
   handlePx: 12,
+  /** Holding still this long at the end of a line makes it a clean shape. */
+  holdMs: 500,
+  /** A hand that holds still moves this much. */
+  holdPx: 6,
+  /** Nothing smaller becomes a shape, so dots and small letters stay as they are. */
+  shapePx: 28,
 } as const;

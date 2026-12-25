@@ -1,14 +1,18 @@
 import type { DbStatement, Platform } from '@/platform/types';
+import { noteColorNames } from '@/design/tokens';
 import { newId } from '@/lib/ids';
 import { emptyNoteBody, noteBodyToPlainText } from '@/lib/noteText';
-import { onlyOnPages, pagesByNotebook } from '@/lib/pages';
+import { onlyOnPages, pagesByNotebook, withItems, withoutItems } from '@/lib/pages';
 import { useLibraryStore } from '@/state/libraryStore';
 import { usePlaygroundStore } from '@/state/playgroundStore';
 import type { Item, Notebook } from '@/state/types';
+import { en } from '@/i18n/en';
 import { createCompositeCommand } from './composite';
 import { createBulkSetItemFieldCommand, createTrashCommand } from './itemCommands';
 import { added, createRowsCommand } from './rowCommands';
 import type { Command } from './types';
+
+const PUT = 'Add to a notebook';
 
 export function createCreateNotebookCommand(
   platform: Platform,
@@ -41,13 +45,14 @@ function pagesOf(notebookId: string): Item[] {
 export function createCreatePageCommand(
   platform: Platform,
   notebookId: string,
+  { title, body }: PageText = { title: '', body: emptyNoteBody() },
 ): { command: Command; page: Item } {
   const now = new Date().toISOString();
-  const body = emptyNoteBody();
+  const bodyText = noteBodyToPlainText(body);
   const page: Item = {
     id: newId(),
     kind: 'note',
-    title: '',
+    title,
     filePath: null,
     fileName: null,
     fileHash: null,
@@ -70,7 +75,7 @@ export function createCreatePageCommand(
     updatedAt: now,
     deletedAt: null,
     body,
-    bodyText: '',
+    bodyText,
     color: 'cream',
     originBoardId: null,
     notebookId,
@@ -84,8 +89,19 @@ export function createCreatePageCommand(
         `INSERT INTO items
            (id, kind, title, status, derived_v, sorted_at, created_at, updated_at, body, body_text,
             color, notebook_id, page_sort)
-         VALUES (?, 'note', '', 'ok', 0, ?, ?, ?, ?, '', ?, ?, ?)`,
-        [page.id, now, now, now, JSON.stringify(body), page.color, notebookId, page.pageSort],
+         VALUES (?, 'note', ?, 'ok', 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          page.id,
+          title,
+          now,
+          now,
+          now,
+          JSON.stringify(body),
+          bodyText,
+          page.color,
+          notebookId,
+          page.pageSort,
+        ],
       );
     },
     undo: async () => {
@@ -167,4 +183,49 @@ export function createMovePageToCommand(
       (pagesOf(notebookId).at(-1)?.pageSort ?? 0) + 1,
     ),
   ]);
+}
+
+export function createPutOnPageCommand(platform: Platform, page: Item, ids: string[]): Command {
+  const { title, body } = page;
+  const after = { title, body: withItems(body, ids) };
+  return { ...createSavePageCommand(platform, page.id, { title, body }, after), label: PUT };
+}
+
+/** Not on a page the owner chose: on the notebook's page for what was collected, which is made the
+ * first time. */
+export function createPutInNotebookCommand(
+  platform: Platform,
+  notebookId: string,
+  ids: string[],
+): Command {
+  const page = pagesOf(notebookId).find((p) => p.title === en.notebook.collected);
+  if (page) return createPutOnPageCommand(platform, page, ids);
+  const text = { title: en.notebook.collected, body: withItems(null, ids) };
+  return { ...createCreatePageCommand(platform, notebookId, text).command, label: PUT };
+}
+
+export function createPutInNewNotebookCommand(
+  platform: Platform,
+  name: string,
+  ids: string[],
+): Command {
+  const { command, notebook } = createCreateNotebookCommand(platform, name, nextNotebookColor());
+  return createCompositeCommand(PUT, [
+    command,
+    createPutInNotebookCommand(platform, notebook.id, ids),
+  ]);
+}
+
+export function nextNotebookColor(): string {
+  const count = [...usePlaygroundStore.getState().notebooks.values()].filter((n) => !n.deletedAt);
+  return noteColorNames[count.length % noteColorNames.length];
+}
+
+export function createTakeOffPageCommand(platform: Platform, page: Item, ids: string[]): Command {
+  const { title, body } = page;
+  const after = { title, body: withoutItems(body, ids) };
+  return {
+    ...createSavePageCommand(platform, page.id, { title, body }, after),
+    label: 'Take off a page',
+  };
 }

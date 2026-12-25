@@ -18,7 +18,7 @@ use reqwest::{Client, Url};
 use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -250,14 +250,33 @@ pub async fn net_download_file(
 
 struct JDownloader<'a>(MyJd<'a>);
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct JdStatus {
-    /// `searching` (reading the page), `found` (waiting to start), `downloading`, `finished`, or
-    /// `empty` (nothing there, or nothing yet).
+    /// `searching` (reading pages), `found` (waiting to start), `offline` (only things that can't be
+    /// had), `downloading`, `finished`, or `empty` (nothing there, or nothing yet).
     phase: &'static str,
     #[serde(flatten)]
     progress: Progress,
+    /// JDownloader is still reading pages, of this link or of another.
+    collecting: bool,
+    /// What JDownloader itself says about it, such as that an account is needed.
+    note: Option<String>,
+    /// What the author wrote with the post, where JDownloader reads it.
+    caption: Option<String>,
+}
+
+/// What tells a post from all others: the last part of its address, or a YouTube video's `v`.
+fn post_id(url: &Url) -> Option<String> {
+    let video = url.query_pairs().find(|(name, _)| name == "v");
+    let id = match video {
+        Some((_, id)) => id.into_owned(),
+        None => url
+            .path_segments()?
+            .rfind(|part| !part.is_empty())?
+            .to_string(),
+    };
+    (id.len() >= 5).then_some(id)
 }
 
 /// JDownloader's `saveTo` uses this system's separators; the job's name is in it either way.
@@ -280,6 +299,48 @@ fn ids(packages: &[&Value]) -> Vec<String> {
         .collect()
 }
 
+fn status_of(grabbed: &[&Value], downloads: &[&Value], collecting: bool) -> JdStatus {
+    let sum = |list: &[&Value], field: &str| list.iter().filter_map(|p| p[field].as_u64()).sum();
+    let text = |p: &Value, field: &str| {
+        let text = p[field].as_str().map(str::trim).unwrap_or("");
+        (!text.is_empty()).then(|| text.to_string())
+    };
+    let finished = |p: &&Value| p["finished"].as_bool() == Some(true);
+    // Links of one page can move over one after the other: done means none is left behind.
+    let phase = if !grabbed.is_empty() {
+        let all: u64 = sum(grabbed, "childCount");
+        let gone: u64 = sum(grabbed, "availableOfflineCount");
+        if downloads.is_empty() && all > 0 && gone == all {
+            "offline"
+        } else {
+            "found"
+        }
+    } else if downloads.is_empty() {
+        if collecting {
+            "searching"
+        } else {
+            "empty"
+        }
+    } else if downloads.iter().all(finished) {
+        "finished"
+    } else {
+        "downloading"
+    };
+    JdStatus {
+        phase,
+        progress: Progress {
+            loaded: sum(downloads, "bytesLoaded"),
+            total: sum(downloads, "bytesTotal"),
+        },
+        collecting,
+        note: downloads
+            .iter()
+            .find(|p| !finished(p))
+            .and_then(|p| text(p, "status")),
+        caption: downloads.iter().find_map(|p| text(p, "comment")),
+    }
+}
+
 impl JDownloader<'_> {
     async fn call(&self, path: &str, params: &[Value]) -> AppResult<Value> {
         self.0.call(path, params).await
@@ -297,51 +358,77 @@ impl JDownloader<'_> {
         Ok(())
     }
 
+    async fn grabbed(&self) -> AppResult<Value> {
+        let query = json!({
+            "saveTo": true, "childCount": true, "availableOfflineCount": true,
+            "maxResults": -1, "startAt": 0,
+        });
+        self.call("/linkgrabberv2/queryPackages", &[query]).await
+    }
+
     async fn found(&self, job: &str) -> AppResult<Vec<String>> {
-        let query = json!({ "saveTo": true, "maxResults": -1, "startAt": 0 });
-        let all = self.call("/linkgrabberv2/queryPackages", &[query]).await?;
-        Ok(ids(&of_job(&all, job)))
+        Ok(ids(&of_job(&self.grabbed().await?, job)))
     }
 
     async fn downloads(&self) -> AppResult<Value> {
         let query = json!({
             "saveTo": true, "bytesLoaded": true, "bytesTotal": true, "finished": true,
-            "maxResults": -1, "startAt": 0,
+            "status": true, "comment": true, "maxResults": -1, "startAt": 0,
         });
         self.call("/downloadsV2/queryPackages", &[query]).await
     }
 
-    async fn status(&self, job: &str) -> AppResult<JdStatus> {
-        let all = self.downloads().await?;
-        let mine = of_job(&all, job);
-        let still = |phase| JdStatus {
-            phase,
-            progress: Progress {
-                loaded: 0,
-                total: 0,
-            },
-        };
-        // Links of one page can move over one after the other: done means none is left behind.
-        if !self.found(job).await?.is_empty() {
-            return Ok(still("found"));
-        }
+    /// How far each job is. One question for all of them: with a list of links, asking for each
+    /// would be more than the service takes.
+    async fn statuses(&self, jobs: &[String]) -> AppResult<HashMap<String, JdStatus>> {
+        // In this order, so what moves from one list to the other meanwhile is not missed.
         let collecting = self
             .call("/linkgrabberv2/isCollecting", &[])
             .await?
             .as_bool()
             == Some(true);
+        let grabbed = self.grabbed().await?;
+        let downloads = self.downloads().await?;
+        Ok(jobs
+            .iter()
+            .map(|job| {
+                let status =
+                    status_of(&of_job(&grabbed, job), &of_job(&downloads, job), collecting);
+                (job.clone(), status)
+            })
+            .collect())
+    }
+
+    /// JDownloader leaves out a link that it has already, and it has every link that was copied
+    /// while it watches the clipboard. Then that one becomes the job's.
+    async fn adopt(&self, url: &Url, job: &str, folder: &Path) -> AppResult<bool> {
+        let Some(id) = post_id(url) else {
+            return Ok(false);
+        };
+        let query = json!({ "url": true, "maxResults": -1, "startAt": 0 });
+        let links = self.call("/linkgrabberv2/queryLinks", &[query]).await?;
+        let mine: Vec<i64> = links
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|link| link["url"].as_str().is_some_and(|u| u.contains(&id)))
+            .filter_map(|link| link["uuid"].as_i64())
+            .collect();
         if mine.is_empty() {
-            return Ok(still(if collecting { "searching" } else { "empty" }));
+            return Ok(false);
         }
-        let sum = |field: &str| mine.iter().filter_map(|p| p[field].as_u64()).sum();
-        let finished = !collecting && mine.iter().all(|p| p["finished"].as_bool() == Some(true));
-        Ok(JdStatus {
-            phase: if finished { "finished" } else { "downloading" },
-            progress: Progress {
-                loaded: sum("bytesLoaded"),
-                total: sum("bytesTotal"),
-            },
-        })
+        self.call(
+            "/linkgrabberv2/movetoNewPackage",
+            &[
+                json!(mine),
+                json!([]),
+                json!(format!("Designspace {job}")),
+                json!(folder.to_string_lossy()),
+            ],
+        )
+        .await?;
+        self.start(job).await?;
+        Ok(true)
     }
 
     /// For when JDownloader is set to keep new links waiting.
@@ -514,13 +601,26 @@ pub async fn jd_add(
 }
 
 #[tauri::command]
-pub async fn jd_status(
+pub async fn jd_statuses(
+    app: AppHandle,
+    session: State<'_, JdSession>,
+    jobs: Vec<String>,
+) -> AppResult<HashMap<String, JdStatus>> {
+    jobs.iter().try_for_each(|job| check_job(job))?;
+    signed_in(&app, &session)?.statuses(&jobs).await
+}
+
+#[tauri::command]
+pub async fn jd_adopt(
     app: AppHandle,
     session: State<'_, JdSession>,
     job: String,
-) -> AppResult<JdStatus> {
-    check_job(&job)?;
-    signed_in(&app, &session)?.status(&job).await
+    url: String,
+) -> AppResult<bool> {
+    let parsed = Url::parse(&url).map_err(|e| AppError::new("invalid_url", e.to_string()))?;
+    let dir = job_dir(&app, &job)?;
+    fs::create_dir_all(&dir)?;
+    signed_in(&app, &session)?.adopt(&parsed, &job, &dir).await
 }
 
 #[tauri::command]
@@ -712,11 +812,13 @@ mod tests {
             "/downloadsV2/queryPackages",
             json!([
                 { "uuid": 1, "saveTo": "C:\\Downloads\\films", "finished": true, "bytesLoaded": 9 },
-                { "uuid": 2, "saveTo": format!("C:\\x\\{JOB}"), "bytesLoaded": 5, "bytesTotal": 10 },
+                { "uuid": 2, "saveTo": format!("C:\\x\\{JOB}"), "bytesLoaded": 5, "bytesTotal": 10, "status": "Account needed" },
             ]),
         );
-        let status = jd.status(JOB).await.unwrap();
+        let jobs = [JOB.to_string()];
+        let status = jd.statuses(&jobs).await.unwrap().remove(JOB).unwrap();
         assert_eq!(status.phase, "downloading");
+        assert_eq!(status.note.as_deref(), Some("Account needed"));
         assert_eq!((status.progress.loaded, status.progress.total), (5, 10));
 
         let reply = jd.0.seal(&Value::Null);
@@ -735,6 +837,58 @@ mod tests {
 
         list.delete();
         answers(&server, &jd, "/downloadsV2/queryPackages", json!([]));
-        assert_eq!(jd.status(JOB).await.unwrap().phase, "empty");
+        assert_eq!(jd.statuses(&jobs).await.unwrap()[JOB].phase, "empty");
+    }
+
+    #[test]
+    fn knows_when_nothing_can_be_had() {
+        let gone = json!({ "childCount": 2, "availableOfflineCount": 2 });
+        let some = json!({ "childCount": 2, "availableOfflineCount": 1 });
+        assert_eq!(status_of(&[&gone], &[], false).phase, "offline");
+        assert_eq!(status_of(&[&some], &[], false).phase, "found");
+        assert_eq!(status_of(&[], &[], true).phase, "searching");
+        let done = json!({ "finished": true, "status": "Finished" });
+        assert_eq!(status_of(&[], &[&done], true).phase, "finished");
+        assert_eq!(status_of(&[], &[&done], true).note, None);
+    }
+
+    #[tokio::test]
+    async fn takes_over_what_the_clipboard_watcher_already_had() {
+        let server = MockServer::start();
+        let session = JdSession::default();
+        let jd = JDownloader(MyJd::at(server.base_url(), &session));
+        answers(
+            &server,
+            &jd,
+            "/linkgrabberv2/queryLinks",
+            json!([
+                { "uuid": 7, "url": "https://www.instagram.com/p/OTHER1/" },
+                { "uuid": 8, "url": "https://www.instagram.com/p/DAbcdef/" },
+            ]),
+        );
+        answers(&server, &jd, "/linkgrabberv2/queryPackages", json!([]));
+        answers(&server, &jd, "/downloadcontroller/start", json!(true));
+        let reply = jd.0.seal(&Value::Null);
+        let moved = server.mock(|when, then| {
+            when.method(POST)
+                .path("/t_00ff10ab_pc/linkgrabberv2/movetoNewPackage")
+                .is_true(|request| {
+                    let session = JdSession::default();
+                    let sent = MyJd::at(String::new(), &session).unseal(&request.body_string());
+                    sent["params"]
+                        == json!([[8], [], format!("Designspace {JOB}"), "/downloads/job"])
+                });
+            then.status(200).body(reply);
+        });
+        let folder = Path::new("/downloads/job");
+        let post = url("https://www.instagram.com/reel/DAbcdef/?igsh=1");
+        assert!(jd.adopt(&post, JOB, folder).await.unwrap());
+        moved.assert();
+        let other = url("https://www.instagram.com/reel/Unknown/");
+        assert!(!jd.adopt(&other, JOB, folder).await.unwrap());
+        assert_eq!(
+            post_id(&url("https://www.youtube.com/watch?v=abc-123&t=4")).as_deref(),
+            Some("abc-123")
+        );
     }
 }

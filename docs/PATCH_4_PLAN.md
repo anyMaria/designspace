@@ -10,6 +10,7 @@
 | 2. Series templates | v0.23.0 | Built |
 | 3. Notebook | v0.24.0 | Built |
 | 4. Writing on boards with Apple Pencil | v0.25.0 | Built |
+| 5. Second round, after the owner used it on the PC and the iPad | v0.26.0 | Built |
 
 `docs/PATCH_2_PLAN.md` §2.2–§2.5 (commands, looking at the app, gotchas) still apply.
 
@@ -111,3 +112,56 @@
 3. Choose the loop, draw around a word, and drag it somewhere else. Change its colour.
 4. Look at the same board on the PC and on the phone.
 5. On a notebook page, type `/drawing` and sketch something.
+
+## 5. Second round (v0.26.0)
+
+What the owner asked for after a day with v0.25.0. Where it differs from parts 1 to 4, this part counts.
+
+**Writing**
+- **Hold still at the end of a stroke** and it becomes a clean line, arrow, circle, triangle, square, polygon or star. Moving
+  on without lifting stretches it. `src/lib/shapes.ts`, `src/features/ink/growingLine.ts`.
+- **Own colours**, up to eight, synced (`settings.inkColors`, migration 008).
+- **The eraser** takes the whole line, or only what it rubs over (`rubOut`). Both work on boards and on notebook pages.
+
+**Notebook**
+- **It opens on the page that was open last**, ready to type. **New page** is one tap, and a page needs no title.
+- **Handwriting goes anywhere on a page.** A Pencil writes at once. A finger or the mouse writes after **Write by hand**. The
+  writing becomes a drawing block between the text where it was written. `src/features/notebook/pageInk.ts`.
+- **Notebook** in an item's properties puts it in a notebook (on its page **Collected**) or on a page, or makes a notebook.
+
+**Series**
+- **Series is a field in the item's properties**, with the fields of its template under it. The button at the top is
+  **Templates**.
+
+**Converting links**
+- **All links are handed to JDownloader at once.** One question every three seconds asks about all of them. Only the app's own
+  downloads take turns.
+- **More links convert by themselves** (`isVideoPage`): also ordinary YouTube, Vimeo, X, Threads, Pinterest, Reddit, Twitch
+  clips, Dailymotion and Facebook videos. Every other link has a button.
+- **The button is on the link** in its properties, in Focus view and in Quick add, and for many at once in the properties of a
+  selection, the right-click menu, Quick add and Settings. When it didn't work, the reason is there with **Try again**.
+- **On the phone and iPad** the button leaves a mark on the link (`link_meta.files`), and the PC converts it.
+- Without being asked, nothing over 500 MB is downloaded: the link says so and offers **Get it anyway**.
+- **The link stays with the video** (`source_url`), with its caption: **Open on …** is in the properties, in Focus view, in Quick
+  add and in every part of a series. The video keeps the date of the link.
+
+**Thumbnails**
+- **Any moment of a video, or a picture, can be its thumbnail**: in the properties, in Focus view (**Use this moment as the
+  thumbnail**), by right-click, or by clicking the picture in Quick add. A converted post starts with the picture that its
+  author chose, when there is one.
+
+**Quick add**
+- **It floats in a corner**, always opens at its small size, and goes to the next corner with one button.
+- **A series can be chosen or made in it**, and what was just added shows the fields of the template.
+- **Full screen, add details** keeps it open over the whole app, with everything about one item beside the list. **Finish** goes
+  back to the map.
+
+**Owner checks**
+1. On the iPad, draw a square with the Pencil and keep still at the end. Try a circle and a star. Choose your own colour, and
+   try both erasers.
+2. Open the notebook and just type. Then write under it with the Pencil.
+3. Click something in the library. In its details, choose a series and a notebook.
+4. Open Quick add, choose a series, and paste several links. Fill in the fields while they convert.
+5. Press Full screen, add details. Choose another thumbnail for a video. Press Finish.
+6. Find a link that was not converted. It says why, and Try again is under it.
+7. On the phone, press the convert button on a link. With Designspace and JDownloader open on the PC, it becomes the video.

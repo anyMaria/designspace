@@ -116,7 +116,8 @@ export class TauriPlatform implements Platform {
       refresh: (choose?: string) => invoke<JdAccount>('jd_refresh', { choose: choose ?? null }),
       signOut: () => invoke<void>('jd_sign_out'),
       add: (job: string, url: string) => invoke<void>('jd_add', { job, url }),
-      status: (job: string) => invoke<JdStatus>('jd_status', { job }),
+      statuses: (jobs: string[]) => invoke<Record<string, JdStatus>>('jd_statuses', { jobs }),
+      adopt: (job: string, url: string) => invoke<boolean>('jd_adopt', { job, url }),
       start: (job: string) => invoke<void>('jd_start', { job }),
       collect: (job: string) => invoke<DownloadedFile[]>('jd_collect', { job }),
       forget: (job: string) => invoke<void>('jd_forget', { job }),
@@ -185,6 +186,7 @@ export class TauriPlatform implements Platform {
         quitLabel: en.sync.tray.quit,
       }),
     setQuick: (on: boolean): Promise<void> => invoke('set_quick_window', { on }),
+    nextQuickCorner: (): Promise<void> => invoke('quick_window_next_corner'),
     onQuickChange: (cb: (on: boolean) => void): (() => void) => {
       const unlisten = listen<boolean>('quick-window', (e) => cb(e.payload));
       return () => void unlisten.then((f) => f());

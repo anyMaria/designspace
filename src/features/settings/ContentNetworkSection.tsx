@@ -52,7 +52,7 @@ export function ContentNetworkSection({ platform }: { platform: Platform }) {
           />
         </div>
       )}
-      {platform.net.jd && <JDownloaderSettings jd={platform.net.jd} />}
+      {platform.net.jd && <JDownloaderSettings platform={platform} jd={platform.net.jd} />}
     </div>
   );
 }

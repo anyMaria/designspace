@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   Eraser,
   Eye,
@@ -7,6 +7,7 @@ import {
   LassoSelect,
   Pencil,
   PenLine,
+  Plus,
   Trash2,
   Undo2,
   X,
@@ -20,8 +21,9 @@ import { IconButton } from '@/design/components';
 import { inkStyle } from '@/design/tokens';
 import { isTypingTarget } from '@/lib/isTypingTarget';
 import { useInkUiStore, type WritingTool } from '@/state/inkUiStore';
+import { setInkColors } from '@/state/loadSettings';
 import { usePlaygroundStore } from '@/state/playgroundStore';
-import type { InkTool } from '@/state/types';
+import { useSettingsStore } from '@/state/settingsStore';
 import { en } from '@/i18n/en';
 import { attachInkBoard, colorChosen, removeChosen } from './inkBoard';
 import './ink.css';
@@ -82,25 +84,20 @@ const TOOLS: { id: WritingTool; label: string; icon: typeof Pencil }[] = [
 
 /** The tools, colours and widths, while writing on a board. */
 export function InkBar({ platform }: { platform: Platform }) {
-  const { tool, lastTool, colors, widths, chosen } = useInkUiStore();
-  const { setTool, setColor, setWidth } = useInkUiStore.getState();
+  const { tool, lastTool, chosen } = useInkUiStore();
+  const { setTool } = useInkUiStore.getState();
   useEscape(tool !== null, () => setTool(null));
   if (!tool) return null;
-  const drawing = tool === 'pen' || tool === 'highlighter' ? tool : lastTool;
   return (
     <InkTools
+      platform={platform}
       tools={TOOLS.map((x) => x.id)}
       tool={tool}
-      drawing={drawing}
-      color={colors[drawing]}
-      width={widths[drawing]}
       onTool={setTool}
       onColor={(color) => {
-        setColor(color);
         if (chosen.size > 0) colorChosen(platform, color);
-        else if (tool !== drawing) setTool(drawing);
+        else if (tool !== lastTool) setTool(lastTool);
       }}
-      onWidth={setWidth}
       onUndo={() => void useHistoryStore.getState().undo()}
       onRemove={chosen.size > 0 ? () => removeChosen(platform) : undefined}
       onDone={() => setTool(null)}
@@ -108,32 +105,30 @@ export function InkBar({ platform }: { platform: Platform }) {
   );
 }
 
+/** The bar itself, on a board and on a notebook page. */
 export function InkTools({
+  platform,
   tools,
   tool,
-  drawing,
-  color,
-  width,
   onTool,
   onColor,
-  onWidth,
   onUndo,
   onRemove,
   onDone,
 }: {
+  platform: Platform;
   tools: WritingTool[];
   tool: WritingTool;
-  /** What the colours and widths are for. */
-  drawing: InkTool;
-  color: string;
-  width: number;
   onTool: (tool: WritingTool) => void;
-  onColor: (color: string) => void;
-  onWidth: (width: number) => void;
+  /** After it was chosen for the pen. */
+  onColor?: (color: string) => void;
   onUndo: () => void;
   onRemove?: () => void;
-  onDone?: () => void;
+  onDone: () => void;
 }) {
+  const { lastTool, widths, eraserMode } = useInkUiStore();
+  const { setWidth, setEraserMode } = useInkUiStore.getState();
+  const what = tool === 'eraser' ? 'eraser' : lastTool;
   return (
     <div className="ds-ink-bar" role="toolbar" aria-label={t.tools}>
       <div className="ds-ink-bar__group">
@@ -147,30 +142,34 @@ export function InkTools({
           />
         ))}
       </div>
-      <div className="ds-ink-bar__group">
-        {inkStyle.colors.map((c, i) => (
-          <button
-            key={c}
-            type="button"
-            className="ds-ink-bar__color"
-            aria-label={t.colors[i]}
-            aria-pressed={c === color}
-            style={{ background: c }}
-            onClick={() => onColor(c)}
-          />
-        ))}
-      </div>
+      {tool === 'eraser' ? (
+        <div className="ds-ink-bar__group" role="group" aria-label={t.eraserMode}>
+          {(['line', 'part'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              className="ds-ink-bar__mode"
+              aria-pressed={mode === eraserMode}
+              onClick={() => setEraserMode(mode)}
+            >
+              {t.eraserModes[mode]}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <InkColors platform={platform} onColor={onColor} />
+      )}
       {/* These two go to the next row together. */}
       <div className="ds-ink-bar__group ds-ink-bar__group--last">
         <div className="ds-ink-bar__group">
-          {inkStyle.widths[drawing].map((w, i) => (
+          {inkStyle.widths[what].map((w, i) => (
             <button
               key={w}
               type="button"
               className="ds-ink-bar__width"
               aria-label={t.widths[i]}
-              aria-pressed={i === width}
-              onClick={() => onWidth(i)}
+              aria-pressed={i === widths[what]}
+              onClick={() => setWidth(i)}
             >
               <span style={{ height: 3 + i * 4 }} />
             </button>
@@ -181,9 +180,87 @@ export function InkTools({
             <IconButton icon={<Trash2 size={18} />} label={t.remove} onClick={onRemove} />
           )}
           <IconButton icon={<Undo2 size={18} />} label={en.series.undo} onClick={onUndo} />
-          {onDone && <IconButton icon={<X size={18} />} label={t.done} onClick={onDone} />}
+          <IconButton icon={<X size={18} />} label={t.done} onClick={onDone} />
         </div>
       </div>
+    </div>
+  );
+}
+
+/** While a colour is being chosen, each device tells every one that the finger passes. */
+const CHOSEN_MS = 400;
+
+/** The colours of the app, the owner's own, and one more. */
+function InkColors({
+  platform,
+  onColor,
+}: {
+  platform: Platform;
+  onColor?: (color: string) => void;
+}) {
+  const color = useInkUiStore((s) => s.colors[s.lastTool]);
+  const own = useSettingsStore((s) => s.inkColors);
+  /** The one that the open colour picker added: the next one it tells takes its place. */
+  const adding = useRef<string | null>(null);
+  const timer = useRef(0);
+  const known: readonly string[] = inkStyle.colors;
+  const isNow = (c: string): boolean => c.toLowerCase() === color.toLowerCase();
+
+  function choose(c: string): void {
+    useInkUiStore.getState().setColor(c);
+    onColor?.(c);
+  }
+  function pick(c: string): void {
+    useInkUiStore.getState().setColor(c);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      onColor?.(c);
+      const hex = c.toUpperCase();
+      const list = useSettingsStore.getState().inkColors;
+      if (known.includes(c.toLowerCase()) || list.includes(hex)) return;
+      void setInkColors(platform, [hex, ...list.filter((x) => x !== adding.current)]);
+      adding.current = hex;
+    }, CHOSEN_MS);
+  }
+
+  return (
+    <div className="ds-ink-bar__group ds-ink-bar__group--colors">
+      {[...known, ...own].map((c, i) => (
+        <button
+          key={c}
+          type="button"
+          className="ds-ink-bar__color"
+          aria-label={t.colors[i] ?? t.ownColor(c)}
+          aria-pressed={isNow(c)}
+          style={{ background: c }}
+          onClick={() => choose(c)}
+        />
+      ))}
+      <label className="ds-ink-bar__color ds-ink-bar__color--new" title={t.newColor}>
+        <Plus size={16} aria-hidden />
+        <input
+          type="color"
+          aria-label={t.newColor}
+          value={color.toLowerCase()}
+          onClick={() => (adding.current = null)}
+          onChange={(e) => pick(e.target.value)}
+        />
+      </label>
+      {own.some(isNow) && (
+        <button
+          type="button"
+          className="ds-ink-bar__forget"
+          onClick={() => {
+            void setInkColors(
+              platform,
+              own.filter((c) => !isNow(c)),
+            );
+            useInkUiStore.getState().setColor(known[0]);
+          }}
+        >
+          {t.removeColor}
+        </button>
+      )}
     </div>
   );
 }

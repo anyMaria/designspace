@@ -7,6 +7,7 @@ import { useSearchStore } from '@/state/searchStore';
 import type { Item } from '@/state/types';
 import { en } from '@/i18n/en';
 import { openItem } from './openItem';
+import { pageName } from './pageName';
 import './notebook.css';
 
 const MOST = 5;
@@ -19,7 +20,7 @@ function Chips({ pages, label }: { pages: Item[]; label: string }) {
       {pages.slice(0, MOST).map((p) => (
         <button key={p.id} type="button" className="ds-chip" onClick={() => openItem(p.id)}>
           <FileText size={14} aria-hidden />
-          {p.title || en.notebook.untitled}
+          {pageName(p)}
         </button>
       ))}
     </section>

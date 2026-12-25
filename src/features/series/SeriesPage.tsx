@@ -20,17 +20,14 @@ import { useHistoryStore } from '@/commands/history';
 import { changed, createRowsCommand } from '@/commands/rowCommands';
 import {
   createAddPartsCommand,
-  createAddSeriesTagCommand,
   createJoinPartCommand,
   createLineUpSeriesCommand,
   createMovePartCommand,
   createRemovePartCommand,
-  createRemoveSeriesTagCommand,
-  createSetSeriesCreatorCommand,
 } from '@/commands/seriesCommands';
 import type { Command } from '@/commands/types';
-import { Button, IconButton, TermCombobox, Thumb } from '@/design/components';
-import { FACET_DOT, useTermOptions } from '@/features/details/useTermOptions';
+import { Button, IconButton, Thumb } from '@/design/components';
+import { SourceLine } from '@/features/details/SourceLine';
 import { readableFiles } from '@/features/import/readableFiles';
 import { importFiles } from '@/features/import/importItems';
 import { addDropped, collectClipboard } from '@/features/quickAdd/addData';
@@ -41,9 +38,10 @@ import { useBoardStore } from '@/state/boardStore';
 import { useFocusStore } from '@/state/focusStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
-import { useTermStore } from '@/state/termStore';
 import { useToastStore } from '@/state/toastStore';
 import { en } from '@/i18n/en';
+import { PartFields, TextField } from './PartFields';
+import { SeriesShared } from './SeriesShared';
 import { TemplateEditor } from './TemplateEditor';
 import { usePasteHere } from './usePasteHere';
 import { useSeriesIndex } from './useSeries';
@@ -52,33 +50,6 @@ const t = en.series;
 const run = (command: Command | null): void => {
   if (command) void useHistoryStore.getState().execute(command);
 };
-
-/** Saves when the field is left, like every field in Details. */
-function TextField({
-  value,
-  label,
-  onSave,
-  lines = false,
-  hint = false,
-}: {
-  value: string;
-  label: string;
-  onSave: (value: string) => void;
-  lines?: boolean;
-  /** Shows the label inside the empty field, where no other text names it. */
-  hint?: boolean;
-}) {
-  const props = {
-    className: 'ds-field',
-    defaultValue: value,
-    'aria-label': label,
-    placeholder: hint ? label : undefined,
-    onBlur: (e: { target: { value: string } }) => {
-      if (e.target.value.trim() !== value) onSave(e.target.value.trim());
-    },
-  };
-  return lines ? <textarea key={value} rows={2} {...props} /> : <input key={value} {...props} />;
-}
 
 function Part({
   platform,
@@ -165,67 +136,12 @@ function Part({
               </button>
             ))}
             {items.length === 1 && <span className="ds-place__muted">{items[0].title}</span>}
+            <SourceLine caption platform={platform} item={items[0]} />
           </div>
         )}
-        <div className="ds-part__fields">
-          {series.template.fields.map((field) => (
-            <label key={field.id}>
-              <span className="ds-place__muted">{field.name}</span>
-              <TextField
-                lines
-                value={part.notes[field.id] ?? ''}
-                label={field.name}
-                onSave={(text) => set({ notes: { ...part.notes, [field.id]: text } })}
-              />
-            </label>
-          ))}
-        </div>
+        <PartFields platform={platform} series={series} part={part} label={label} />
       </div>
     </li>
-  );
-}
-
-function Shared({ platform, series }: { platform: Platform; series: Series }) {
-  const terms = useTermStore((s) => s.terms);
-  const tagOptions = useTermOptions('tag');
-  const tags = series.termIds.flatMap((id) => terms.get(id) ?? []);
-  return (
-    <div className="ds-series-shared">
-      <label>
-        <span className="ds-place__muted">{t.creator}</span>
-        <TextField
-          value={series.creator}
-          label={t.creator}
-          onSave={(creator) => run(createSetSeriesCreatorCommand(platform, series.id, creator))}
-        />
-      </label>
-      <label>
-        <span className="ds-place__muted">{t.topic}</span>
-        <TextField
-          value={series.topic}
-          label={t.topic}
-          onSave={(topic) =>
-            run(createRowsCommand(platform, 'Set topic', changed('series', series.id, { topic })))
-          }
-        />
-      </label>
-      <div>
-        <span className="ds-place__muted">{t.tags}</span>
-        <TermCombobox
-          label={t.tags}
-          dotColor={FACET_DOT.tag}
-          values={tags.map((x) => x.name)}
-          options={tagOptions}
-          onAdd={(name) => run(createAddSeriesTagCommand(platform, series.id, name))}
-          onRemove={(name) => {
-            const term = tags.find((x) => x.name === name);
-            if (term) run(createRemoveSeriesTagCommand(platform, series.id, term.id));
-          }}
-          placeholder={t.tagPlaceholder}
-          newWordLabel={t.newTag}
-        />
-      </div>
-    </div>
   );
 }
 
@@ -331,7 +247,7 @@ export function SeriesPage({
         />
       </header>
       <div className="ds-place__scroll">
-        <Shared platform={platform} series={series} />
+        <SeriesShared platform={platform} series={series} />
         {editing && <TemplateEditor platform={platform} series={series} onRemove={remove} />}
         <ol className="ds-parts">
           {parts.map((part, i) => (

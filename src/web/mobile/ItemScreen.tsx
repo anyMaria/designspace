@@ -6,7 +6,6 @@ import {
   LayoutGrid,
   Images,
   Link2,
-  ListVideo,
   Pencil,
   Play,
   Star,
@@ -26,11 +25,11 @@ import { DetailsPanel } from '@/features/details/DetailsPanel';
 import { FontCollectionDetails } from '@/features/details/FontCollectionDetails';
 import { ListTile } from '@/features/list/ListTile';
 import { en } from '@/i18n/en';
+import { sourceOf } from '@/lib/source';
 import { kindLabelOf } from '@/lib/kindMeta';
 import { useFocusStore } from '@/state/focusStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useManualConnectionsStore } from '@/state/manualConnectionsStore';
-import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
 import { useToastStore } from '@/state/toastStore';
 import type { Item } from '@/state/types';
 import { BoardSheet } from './BoardSheet';
@@ -113,6 +112,7 @@ export function ItemScreen({
     else if (item.kind !== 'swatch' && !item.fontCollection) useFocusStore.getState().open(item.id);
   }
 
+  const source = sourceOf(item);
   const isPicture = ['image', 'video', 'pdf', 'font'].includes(item.kind) && !item.fontCollection;
   const names = boards.filter((b) => onBoards.has(b.id)).map((b) => b.name);
   return (
@@ -167,8 +167,8 @@ export function ItemScreen({
               {t.editNote}
             </button>
           )}
-          {item.kind === 'link' && item.url && (
-            <button type="button" onClick={openPreview}>
+          {source && (
+            <button type="button" onClick={() => void platform.shell.openExternal(source.href)}>
               <ExternalLink aria-hidden />
               {t.openLink}
             </button>
@@ -187,15 +187,6 @@ export function ItemScreen({
             <button type="button" onClick={() => void addToLibrary()}>
               <Images aria-hidden />
               {en.boards.addToLibrary}
-            </button>
-          )}
-          {!isNote && item.kind !== 'swatch' && !item.partId && (
-            <button
-              type="button"
-              onClick={() => usePlaygroundUiStore.getState().openSeries(null, [item.id])}
-            >
-              <ListVideo aria-hidden />
-              {en.series.addTo}
             </button>
           )}
           <button type="button" onClick={() => void trash()}>

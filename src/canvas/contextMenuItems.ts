@@ -32,6 +32,7 @@ export type ContextMenuItemId =
   | 'edit-note'
   | 'link-change-picture'
   | 'link-try-again'
+  | 'video-thumbnail'
   | 'link-get-file'
   | 'link-get-files'
   | 'add-to-series'
@@ -79,7 +80,7 @@ export function contextMenuItemIds(
     cropped?: boolean;
     inCollection?: boolean;
     canFetchLinks?: boolean;
-    /** How the video or pictures behind the one clicked link can be had. */
+    /** The clicked links can become their file (one link to a file), or their video or pictures. */
     filesFrom?: 'direct' | 'page' | null;
   },
 ): ContextMenuItemId[] {
@@ -109,9 +110,11 @@ export function contextMenuItemIds(
   // One photo with sampled colours: open it in the Color studio (Patch 2 · E7).
   if (items.length === 1 && items[0]?.kind === 'image' && (items[0].palette?.length ?? 0) > 0)
     ids.push('make-palette');
+  if (items.length === 1 && items[0]?.kind === 'video' && items[0].status === 'ok')
+    ids.push('video-thumbnail');
+  if (ctx.filesFrom) ids.push(ctx.filesFrom === 'direct' ? 'link-get-file' : 'link-get-files');
   // One link: give it a picture of your own, or look for one again (Patch 3 · B3).
   if (items.length === 1 && items[0]?.kind === 'link') {
-    if (ctx.filesFrom) ids.push(ctx.filesFrom === 'direct' ? 'link-get-file' : 'link-get-files');
     ids.push('link-change-picture');
     if (ctx.canFetchLinks) ids.push('link-try-again');
   }

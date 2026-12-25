@@ -22,6 +22,11 @@ export const usePlaygroundStore = create<PlaygroundState>(() => ({
   inkBoardId: null,
 }));
 
+function byAge(a: RowTypes['ink'], b: RowTypes['ink']): number {
+  const [x, y] = a.createdAt === b.createdAt ? [a.id, b.id] : [a.createdAt, b.createdAt];
+  return x < y ? -1 : 1;
+}
+
 export function applyRows<T extends RowTable>(
   table: T,
   rows: { id: string; row: RowTypes[T] | null }[],
@@ -32,6 +37,11 @@ export function applyRows<T extends RowTable>(
       if (row) next.set(id, row);
       else next.delete(id);
     }
+    // Older writing is under newer writing, also when undo or the eraser puts it back.
+    if (table === 'ink')
+      return {
+        ink: new Map([...(next as PlaygroundState['ink'])].sort(([, a], [, b]) => byAge(a, b))),
+      };
     return { [table]: next };
   });
 }
@@ -55,6 +65,9 @@ export async function loadPlayground(platform: HasDb): Promise<void> {
 }
 
 export async function loadInk(platform: HasDb, boardId: string): Promise<void> {
-  const rows = await platform.db.select<DbRow>('SELECT * FROM ink WHERE board_id = ?', [boardId]);
+  const rows = await platform.db.select<DbRow>(
+    'SELECT * FROM ink WHERE board_id = ? ORDER BY created_at, id',
+    [boardId],
+  );
   usePlaygroundStore.setState({ ink: byId(rows, rowToInk), inkBoardId: boardId });
 }

@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import { en } from '@/i18n/en';
+import { useSettingsStore } from '@/state/settingsStore';
 import type { SeriesTemplate } from '@/state/types';
 
 const t = en.series.templates;
@@ -28,3 +30,9 @@ export const BUILT_IN_TEMPLATES: SeriesTemplate[] = [
     fields: fields(t.style.fields),
   },
 ];
+
+/** The built-in ones, and the owner's own. */
+export function useTemplates(): SeriesTemplate[] {
+  const own = useSettingsStore((s) => s.seriesTemplates);
+  return useMemo(() => [...BUILT_IN_TEMPLATES, ...own], [own]);
+}

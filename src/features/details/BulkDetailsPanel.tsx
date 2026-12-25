@@ -13,7 +13,9 @@ import {
 import { Chip, Button, TermCombobox, Thumb } from '@/design/components';
 import { FACET_DOT, FACET_NEW_WORD, useTermOptions } from './useTermOptions';
 import { isMediaItem } from '@/lib/itemKinds';
-import { SameSeriesField } from '@/features/series/PartField';
+import { AllLinkFiles } from '@/features/downloads/LinkFiles';
+import { NotebookField } from '@/features/notebook/NotebookField';
+import { SeriesField } from '@/features/series/SeriesField';
 import { en } from '@/i18n/en';
 
 /** Details panel for several selected items — §2.6 "Several items selected". Single-item editing
@@ -158,7 +160,7 @@ export function BulkDetailsPanel({
         <span className="font-display">{en.details.itemsSelected(selected.length)}</span>
       </div>
 
-      <SameSeriesField items={selected} />
+      <AllLinkFiles platform={platform} items={selected} />
 
       {noteCount + paletteCount > 0 && (
         <span style={{ color: 'var(--text-3)', fontSize: 'var(--text-sm)' }}>
@@ -223,6 +225,13 @@ export function BulkDetailsPanel({
             onRemove={removeTerm}
             placeholder={en.details.tagsPlaceholder}
           />
+
+          <Field label={en.series.title}>
+            <SeriesField platform={platform} items={items} />
+          </Field>
+          <Field label={en.notebook.title}>
+            <NotebookField platform={platform} items={items} />
+          </Field>
 
           <Field label={en.details.artist}>
             <input

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  BookPlus,
   ArrowDown,
   ArrowLeft,
   ArrowUp,
@@ -8,7 +9,9 @@ import {
   FolderInput,
   LayoutGrid,
   NotebookPen,
+  PenLine,
   Plus,
+  SquarePen,
   Trash2,
   X,
 } from 'lucide-react';
@@ -24,12 +27,13 @@ import {
   createMovePageCommand,
   createMovePageToCommand,
   createTrashPageCommand,
+  nextNotebookColor,
 } from '@/commands/notebookCommands';
 import { changed, createRowsCommand } from '@/commands/rowCommands';
 import type { Command } from '@/commands/types';
 import { Button, IconButton, Menu, type MenuEntry } from '@/design/components';
 import { noteColorNames, noteColors, type NoteColor } from '@/design/tokens';
-import { pagesByNotebook, pagesWith } from '@/lib/pages';
+import { hasDrawing, pagesByNotebook, pagesWith } from '@/lib/pages';
 import { useBoardStore } from '@/state/boardStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { usePlaygroundStore } from '@/state/playgroundStore';
@@ -38,6 +42,7 @@ import { useToastStore } from '@/state/toastStore';
 import type { Item, Notebook } from '@/state/types';
 import { en } from '@/i18n/en';
 import { PageEditor } from './PageEditor';
+import { pageLine, pageName } from './pageName';
 import '@/features/series/series.css';
 import './notebook.css';
 
@@ -46,6 +51,45 @@ const run = (command: Command | null): Promise<void> =>
   command ? useHistoryStore.getState().execute(command) : Promise.resolve();
 const css = (color: string): string =>
   `#${(noteColors[color as NoteColor] ?? noteColors.cream).toString(16).padStart(6, '0')}`;
+
+/** Beside the list there is room for a page. The same width as in notebook.css. */
+const HAS_ROOM = '(min-width: 761px)';
+const LAST_PAGE = 'designspace.lastPage';
+
+function show(page: Item): void {
+  usePlaygroundUiStore.getState().openPage(page.notebookId ?? '', page.id);
+}
+
+/** One tap, and there is a page to type or write on: in the notebook that is open, in the one that was
+ * used last, or in a first one. */
+async function startPage(platform: Platform, notebookId?: string | null): Promise<void> {
+  const { notebooks } = usePlaygroundStore.getState();
+  const live = [...notebooks.values()].filter((n) => !n.deletedAt);
+  let id = live.find((n) => n.id === notebookId)?.id ?? lastPage()?.notebookId ?? live[0]?.id;
+  if (!id) {
+    const made = createCreateNotebookCommand(platform, t.firstNotebook, nextNotebookColor());
+    await run(made.command);
+    id = made.notebook.id;
+  }
+  const { command, page } = createCreatePageCommand(platform, id);
+  await run(command);
+  show(page);
+}
+
+/** The page that was open last, or the one that was changed last. */
+function lastPage(): Item | undefined {
+  const pages = [
+    ...pagesByNotebook(
+      useLibraryStore.getState().items,
+      usePlaygroundStore.getState().notebooks,
+    ).values(),
+  ].flat();
+  const id = localStorage.getItem(LAST_PAGE);
+  return (
+    pages.find((p) => p.id === id) ??
+    pages.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+  );
+}
 
 /** Notebooks and their pages (docs/PATCH_4_PLAN.md, part 3): the list beside the page on a PC and
  * an iPad, one after the other on a phone. */
@@ -61,6 +105,17 @@ function Open({ platform, engine }: { platform: Platform; engine: Engine | null 
   const notebook = usePlaygroundStore((s) => s.notebooks.get(page?.notebookId ?? ''));
   const shown = page && !page.deletedAt && notebook && !notebook.deletedAt ? page : null;
   useEffect(() => openBlockingOverlay('notebook'), []);
+  // Beside the list, the page of last time is ready to go on with.
+  useEffect(() => {
+    const ui = usePlaygroundUiStore.getState();
+    if (ui.pageId || ui.choosingFor.length > 0 || !window.matchMedia(HAS_ROOM).matches) return;
+    const page = lastPage();
+    if (page) show(page);
+  }, []);
+  const shownId = shown?.id;
+  useEffect(() => {
+    if (shownId) localStorage.setItem(LAST_PAGE, shownId);
+  }, [shownId]);
   useEscape(true, close);
 
   return (
@@ -86,6 +141,11 @@ function Open({ platform, engine }: { platform: Platform; engine: Engine | null 
           }
           tools={
             <>
+              <IconButton
+                icon={<SquarePen size={20} />}
+                label={t.newPage}
+                onClick={() => void startPage(platform, shown.notebookId)}
+              />
               <PageMenu platform={platform} engine={engine} page={shown} />
               <IconButton icon={<X size={20} />} label={en.series.close} onClick={close} />
             </>
@@ -96,7 +156,16 @@ function Open({ platform, engine }: { platform: Platform; engine: Engine | null 
           <div className="ds-place__bar ds-page__bar">
             <IconButton icon={<X size={20} />} label={en.series.close} onClick={close} />
           </div>
-          <p className="ds-place__empty">{t.choosePage}</p>
+          <div className="ds-place__empty">
+            <p>{t.choosePage}</p>
+            <Button
+              variant="primary"
+              icon={<SquarePen size={18} />}
+              onClick={() => void startPage(platform)}
+            >
+              {t.newPage}
+            </Button>
+          </div>
         </div>
       )}
     </section>
@@ -120,8 +189,11 @@ function PageList({ platform, openPage }: { platform: Platform; openPage: Item |
   const searching = query.trim() !== '';
 
   async function addNotebook(): Promise<void> {
-    const color = noteColorNames[notebooks.length % noteColorNames.length];
-    const { command, notebook } = createCreateNotebookCommand(platform, t.newName, color);
+    const { command, notebook } = createCreateNotebookCommand(
+      platform,
+      t.newName,
+      nextNotebookColor(),
+    );
     await run(command);
     const { command: first, page } = createCreatePageCommand(platform, notebook.id);
     await run(first);
@@ -132,16 +204,12 @@ function PageList({ platform, openPage }: { platform: Platform; openPage: Item |
     await run(command);
     show(page);
   }
-  function show(page: Item): void {
-    usePlaygroundUiStore.getState().openPage(page.notebookId ?? '', page.id);
-  }
-
   return (
     <nav className="ds-notebook__list" aria-label={t.pages}>
       <div className="ds-place__bar">
         <h1 className="font-display">{t.title}</h1>
         <IconButton
-          icon={<Plus size={20} />}
+          icon={<BookPlus size={20} />}
           label={t.newNotebook}
           onClick={() => void addNotebook()}
         />
@@ -167,9 +235,9 @@ function PageList({ platform, openPage }: { platform: Platform; openPage: Item |
             <Button
               variant="primary"
               icon={<NotebookPen size={18} />}
-              onClick={() => void addNotebook()}
+              onClick={() => void startPage(platform)}
             >
-              {t.newNotebook}
+              {t.startWriting}
             </Button>
           </div>
         )}
@@ -200,10 +268,18 @@ function PageList({ platform, openPage }: { platform: Platform; openPage: Item |
                     type="button"
                     className="ds-notebook__page"
                     aria-current={page.id === openPage?.id ? 'page' : undefined}
+                    aria-label={pageName(page)}
                     onClick={() => show(page)}
                   >
-                    <FileText size={16} aria-hidden />
-                    <span>{page.title || t.untitled}</span>
+                    {!page.bodyText && hasDrawing(page.body) ? (
+                      <PenLine size={16} aria-hidden />
+                    ) : (
+                      <FileText size={16} aria-hidden />
+                    )}
+                    <span className="ds-notebook__name">
+                      <span>{pageName(page)}</span>
+                      <small>{pageLine(page)}</small>
+                    </span>
                   </button>
                 ))}
             </section>

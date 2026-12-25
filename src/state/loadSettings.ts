@@ -12,6 +12,7 @@ interface LibrarySettingsJson {
   fontPreviewText?: string;
   likedColors?: string[];
   seriesTemplates?: SeriesTemplate[];
+  inkColors?: string[];
 }
 
 async function readSettingsJson(platform: Platform): Promise<LibrarySettingsJson> {
@@ -35,10 +36,12 @@ export async function loadSettings(platform: Platform): Promise<void> {
     fontPreviewText: parsed.fontPreviewText?.trim() || DEFAULT_PREVIEW_TEXT,
     likedColors: cleanLikedColors(parsed.likedColors ?? []),
     seriesTemplates: parsed.seriesTemplates ?? [],
+    inkColors: cleanLikedColors(parsed.inkColors ?? []).slice(0, MAX_INK_COLORS),
   });
 }
 
 export const MAX_LIKED_COLORS = 60;
+export const MAX_INK_COLORS = 8;
 
 /** Uppercase `#RRGGBB`, no duplicates, newest first, at most `MAX_LIKED_COLORS`. */
 export function cleanLikedColors(hexes: string[]): string[] {
@@ -131,4 +134,15 @@ export async function setSeriesTemplates(
     [JSON.stringify(parsed)],
   );
   useSettingsStore.setState({ seriesTemplates });
+}
+
+/** Patch 4 · 5: the owner's own colours for writing, on every device. The oldest makes room. */
+export async function setInkColors(platform: Platform, hexes: string[]): Promise<void> {
+  const inkColors = cleanLikedColors(hexes).slice(0, MAX_INK_COLORS);
+  const parsed = { ...(await readSettingsJson(platform)), inkColors };
+  await platform.db.execute(
+    "INSERT INTO meta (key, value) VALUES ('settings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    [JSON.stringify(parsed)],
+  );
+  useSettingsStore.setState({ inkColors });
 }

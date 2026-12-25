@@ -1,19 +1,21 @@
 import { useState, type SyntheticEvent } from 'react';
-import { ListVideo, Plus, X } from 'lucide-react';
+import { ListVideo, Plus, SlidersHorizontal, X } from 'lucide-react';
 import type { Platform } from '@/platform/types';
-import type { Series } from '@/state/types';
+import type { Series, SeriesTemplate } from '@/state/types';
 import { useHistoryStore } from '@/commands/history';
 import { changed, createRowsCommand } from '@/commands/rowCommands';
-import { createAddPartsCommand, createCreateSeriesCommand } from '@/commands/seriesCommands';
+import { createCreateSeriesCommand, createMoveToSeriesCommand } from '@/commands/seriesCommands';
 import type { Command } from '@/commands/types';
 import { Button, IconButton, Thumb } from '@/design/components';
+import { newId } from '@/lib/ids';
 import { itemsOfSeries } from '@/lib/series';
 import { setSeriesTemplates } from '@/state/loadSettings';
 import { usePlaygroundStore } from '@/state/playgroundStore';
 import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
 import { useSettingsStore } from '@/state/settingsStore';
 import { en } from '@/i18n/en';
-import { BUILT_IN_TEMPLATES } from './templates';
+import { TemplateFields } from './TemplateEditor';
+import { BUILT_IN_TEMPLATES, useTemplates } from './templates';
 import { useLiveSeries, useSeriesIndex } from './useSeries';
 
 const t = en.series;
@@ -28,13 +30,7 @@ function SeriesCard({ platform, series }: { platform: Platform; series: Series }
 
   async function open(): Promise<void> {
     if (choosingFor.length > 0)
-      await run(
-        createAddPartsCommand(
-          platform,
-          series.id,
-          choosingFor.map((id) => [id]),
-        ),
-      );
+      await run(createMoveToSeriesCommand(platform, series.id, choosingFor));
     usePlaygroundUiStore.getState().openSeries(series.id);
   }
 
@@ -62,112 +58,162 @@ function SeriesCard({ platform, series }: { platform: Platform; series: Series }
   );
 }
 
-function NewSeries({ platform, onClose }: { platform: Platform; onClose: () => void }) {
-  const own = useSettingsStore((s) => s.seriesTemplates);
-  const [chosen, setChosen] = useState(BUILT_IN_TEMPLATES[0].id);
-  const templates = [...BUILT_IN_TEMPLATES, ...own];
+/** A template, and starting a series with it. The owner's own can be changed here. */
+function TemplateCard({
+  platform,
+  template,
+  own,
+  startOpen,
+}: {
+  platform: Platform;
+  template: SeriesTemplate;
+  own: boolean;
+  startOpen: boolean;
+}) {
+  const [open, setOpen] = useState<'start' | 'edit' | null>(startOpen ? 'edit' : null);
+  const save = (change: (list: SeriesTemplate[]) => SeriesTemplate[]): void =>
+    void setSeriesTemplates(platform, change(useSettingsStore.getState().seriesTemplates));
+  const set = (patch: Partial<SeriesTemplate>): void =>
+    save((list) => list.map((x) => (x.id === template.id ? { ...x, ...patch } : x)));
 
   async function create(e: SyntheticEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
     const name = new FormData(e.currentTarget).get('name');
-    const template = templates.find((x) => x.id === chosen) ?? BUILT_IN_TEMPLATES[0];
     if (typeof name !== 'string' || !name.trim()) return;
     const { choosingFor, openSeries } = usePlaygroundUiStore.getState();
-    const { command, series } = createCreateSeriesCommand(
-      platform,
-      name.trim(),
-      template,
-      choosingFor,
-    );
-    await run(command);
-    onClose();
-    openSeries(series.id);
+    const made = createCreateSeriesCommand(platform, name.trim(), template, choosingFor);
+    await run(made.command);
+    openSeries(made.series.id);
   }
 
   return (
-    <form className="ds-series-new" onSubmit={(e) => void create(e)}>
-      <input
-        className="ds-field"
-        name="name"
-        required
-        autoFocus
-        autoComplete="off"
-        placeholder={t.name}
-        aria-label={t.name}
-      />
-      <fieldset>
-        <legend>{t.chooseTemplate}</legend>
-        {templates.map((template) => (
-          <label key={template.id} className="ds-series-template">
-            <input
-              type="radio"
-              name="template"
-              value={template.id}
-              checked={chosen === template.id}
-              onChange={() => setChosen(template.id)}
+    <li className="ds-template" aria-label={template.name}>
+      <div className="ds-template__head">
+        {open === 'edit' ? (
+          <input
+            className="ds-field"
+            aria-label={t.templateName}
+            defaultValue={template.name}
+            autoFocus
+            onFocus={(e) => e.target.select()}
+            onBlur={(e) => {
+              const name = e.target.value.trim();
+              if (name && name !== template.name) set({ name });
+            }}
+          />
+        ) : (
+          <strong>{template.name}</strong>
+        )}
+        {own && (
+          <>
+            <IconButton
+              icon={<SlidersHorizontal size={16} />}
+              label={t.editTemplate(template.name)}
+              active={open === 'edit'}
+              onClick={() => setOpen(open === 'edit' ? null : 'edit')}
             />
-            <span>
-              <strong>{template.name}</strong>
-              <span className="ds-place__muted">
-                {template.fields.map((f) => f.name).join(' · ')}
-              </span>
-            </span>
-            {own.includes(template) && (
-              <IconButton
-                icon={<X size={16} />}
-                label={t.removeTemplate(template.name)}
-                onClick={() =>
-                  void setSeriesTemplates(
-                    platform,
-                    own.filter((x) => x !== template),
-                  )
-                }
-              />
-            )}
-          </label>
-        ))}
-      </fieldset>
-      <div className="ds-place__row">
-        <Button variant="primary" type="submit">
-          {t.create}
-        </Button>
-        <Button variant="ghost" onClick={onClose}>
-          {t.cancel}
-        </Button>
+            <IconButton
+              icon={<X size={16} />}
+              label={t.removeTemplate(template.name)}
+              onClick={() => save((list) => list.filter((x) => x.id !== template.id))}
+            />
+          </>
+        )}
       </div>
-    </form>
+      {open === 'edit' ? (
+        <TemplateFields template={template} onChange={set} />
+      ) : (
+        <span className="ds-place__muted">
+          {[t.everyPart(template.partName), ...template.fields.map((f) => f.name)].join(' · ')}
+        </span>
+      )}
+      {open === 'start' ? (
+        <form className="ds-place__row" onSubmit={(e) => void create(e)}>
+          <input
+            className="ds-field"
+            name="name"
+            required
+            autoFocus
+            autoComplete="off"
+            placeholder={t.name}
+            aria-label={t.name}
+          />
+          <Button variant="primary" type="submit">
+            {t.create}
+          </Button>
+        </form>
+      ) : (
+        <Button variant="secondary" icon={<Plus size={16} />} onClick={() => setOpen('start')}>
+          {t.startWith}
+        </Button>
+      )}
+    </li>
   );
 }
 
+/** The templates, and under them every series that was made. An item is given its series in its own
+ * properties (`SeriesField`). */
 export function SeriesHome({ platform }: { platform: Platform }) {
   const all = useLiveSeries();
   const everything = usePlaygroundStore((s) => s.series);
   const removed = [...everything.values()].filter((s) => s.deletedAt);
   const choosingFor = usePlaygroundUiStore((s) => s.choosingFor);
-  const [making, setMaking] = useState(choosingFor.length > 0 && all.length === 0);
+  const templates = useTemplates();
+  /** A template that was just made, with its fields open. */
+  const [fresh, setFresh] = useState<string | null>(null);
+  const isChoosing = choosingFor.length > 0;
 
+  function addTemplate(): void {
+    const { seriesTemplates } = useSettingsStore.getState();
+    const blank = { id: newId(), name: t.newTemplateName, partName: t.part, canBeDone: false };
+    void setSeriesTemplates(platform, [...seriesTemplates, { ...blank, fields: [] }]);
+    setFresh(blank.id);
+  }
+
+  const seriesList = all.length > 0 && (
+    <section aria-labelledby="ds-all-series">
+      <h2 id="ds-all-series">{t.yours}</h2>
+      <div className="ds-series-grid">
+        {all.map((series) => (
+          <SeriesCard key={series.id} platform={platform} series={series} />
+        ))}
+      </div>
+    </section>
+  );
   return (
     <>
       <header className="ds-place__bar">
-        <h1 className="font-display">{t.title}</h1>
-        <Button variant="primary" icon={<Plus size={18} />} onClick={() => setMaking(true)}>
-          {t.new}
-        </Button>
+        <h1 className="font-display">{isChoosing ? t.title : t.templatesTitle}</h1>
         <IconButton
           icon={<X size={20} />}
           label={t.close}
           onClick={() => usePlaygroundUiStore.getState().close()}
         />
       </header>
-      <div className="ds-place__scroll">
-        {choosingFor.length > 0 && <p>{t.chooseFor(choosingFor.length)}</p>}
-        {making && <NewSeries platform={platform} onClose={() => setMaking(false)} />}
-        {all.length === 0 && !making && <p className="ds-place__empty">{t.empty}</p>}
-        <div className="ds-series-grid">
-          {all.map((series) => (
-            <SeriesCard key={series.id} platform={platform} series={series} />
-          ))}
-        </div>
+      <div className="ds-place__scroll ds-series-home">
+        {isChoosing && <p>{t.chooseFor(choosingFor.length)}</p>}
+        {isChoosing && seriesList}
+        <section aria-labelledby="ds-templates">
+          <div className="ds-place__row">
+            <h2 id="ds-templates">{isChoosing ? t.orNew : t.templatesTitle}</h2>
+            <Button variant="ghost" icon={<Plus size={16} />} onClick={addTemplate}>
+              {t.newTemplate}
+            </Button>
+          </div>
+          {!isChoosing && <p className="ds-place__muted">{t.templatesHint}</p>}
+          <ul className="ds-templates">
+            {templates.map((template) => (
+              <TemplateCard
+                key={template.id}
+                platform={platform}
+                template={template}
+                own={!BUILT_IN_TEMPLATES.includes(template)}
+                startOpen={template.id === fresh}
+              />
+            ))}
+          </ul>
+        </section>
+        {!isChoosing && seriesList}
         {removed.length > 0 && (
           <details className="ds-place__removed">
             <summary>{t.removedList(removed.length)}</summary>

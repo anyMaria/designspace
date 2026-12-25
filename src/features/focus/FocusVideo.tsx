@@ -1,7 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Platform } from '@/platform/types';
+import { ExternalLink, Image as Picture } from 'lucide-react';
+import { Button } from '@/design/components';
+import { setThumbnail } from '@/features/details/setThumbnail';
+import { sourceOf } from '@/lib/source';
 import { en } from '@/i18n/en';
 import type { Item } from '@/state/types';
+import { lookOfPlayer } from '@/lib/videoFrame';
 import { getSync } from '@/sync/appSync';
 
 /** "Player with controls, loop, mute" (§2.4): the browser's own controls include mute, and `loop`
@@ -11,6 +16,8 @@ export function FocusVideo({ platform, item }: { platform: Platform; item: Item 
   const [failed, setFailed] = useState(item.status === 'unsupported' && platform.kind !== 'web');
   /** `null`: there is no lighter copy either. */
   const [light, setLight] = useState<string | null | undefined>(undefined);
+  const player = useRef<HTMLVideoElement>(null);
+  const source = sourceOf(item);
   const isPc = platform.sync?.role === 'pc';
   const canTryLight = isPc && !!item.fileHash;
 
@@ -48,7 +55,9 @@ export function FocusVideo({ platform, item }: { platform: Platform; item: Item 
   return (
     <>
       <video
+        ref={player}
         className="ds-focus__media"
+        crossOrigin="anonymous"
         src={light ?? platform.media.originalUrl(item.filePath ?? '')}
         poster={platform.cache.url(`t512/${item.id}`, item.thumbV)}
         controls
@@ -61,6 +70,28 @@ export function FocusVideo({ platform, item }: { platform: Platform; item: Item 
         {en.video.playerFallback}
       </video>
       {light && <div className="ds-focus__title">{en.video.lightCopy}</div>}
+      <div className="ds-focus__actions" onClick={(e) => e.stopPropagation()}>
+        {item.status === 'ok' && (
+          <Button
+            variant="ghost"
+            icon={<Picture size={16} />}
+            onClick={() =>
+              player.current && void setThumbnail(platform, item.id, lookOfPlayer(player.current))
+            }
+          >
+            {en.thumbnail.useNow}
+          </Button>
+        )}
+        {source && (
+          <Button
+            variant="ghost"
+            icon={<ExternalLink size={16} />}
+            onClick={() => void platform.shell.openExternal(source.href)}
+          >
+            {en.source.open(source.hostname.replace(/^www\./, ''))}
+          </Button>
+        )}
+      </div>
     </>
   );
 }

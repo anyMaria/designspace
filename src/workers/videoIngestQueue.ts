@@ -1,7 +1,12 @@
 import type { DbRow, Platform } from '@/platform';
 import { useLibraryStore } from '@/state/libraryStore';
 import { logger } from '@/lib/logger';
-import { extractVideoDerivatives } from '@/lib/videoFrame';
+import {
+  extractVideoDerivatives,
+  lookOfPicture,
+  POSTER_IS_PICTURE,
+  type VideoDerivatives,
+} from '@/lib/videoFrame';
 import { CURRENT_DERIVED_V } from './ingestQueue';
 import { fitPlacementsToAspect } from '@/features/import/fitPlacements';
 
@@ -56,10 +61,33 @@ export class VideoIngestQueue {
     return res.arrayBuffer();
   }
 
+  /** The thumbnail that was chosen stays: a moment, or the picture it was made from. */
+  private async derive(item: VideoQueueItem): Promise<VideoDerivatives> {
+    const file = await this.read(item);
+    const [chosen] = await this.platform.db.select<DbRow>(
+      'SELECT poster_ms, cover_path FROM items WHERE id = ?',
+      [item.itemId],
+    );
+    const posterMs = typeof chosen?.poster_ms === 'number' ? chosen.poster_ms : null;
+    const coverPath = typeof chosen?.cover_path === 'string' ? chosen.cover_path : null;
+    const moment = posterMs !== null && posterMs >= 0 ? posterMs : undefined;
+    const derived = await extractVideoDerivatives(file, item.mime, moment);
+    if (posterMs !== POSTER_IS_PICTURE || !coverPath) return derived;
+    try {
+      const res = await fetch(this.platform.media.originalUrl(coverPath));
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${coverPath}`);
+      const aspect = derived.width / derived.height;
+      return { ...derived, ...(await lookOfPicture(await res.blob(), aspect)) };
+    } catch (err) {
+      logger.warn(`The picture of ${item.itemId} can't be used`, err);
+      return derived;
+    }
+  }
+
   private async process(item: VideoQueueItem): Promise<void> {
     const now = new Date().toISOString();
     try {
-      const derived = await extractVideoDerivatives(await this.read(item), item.mime);
+      const derived = await this.derive(item);
 
       await this.platform.cache.put(`t128/${item.itemId}`, new Uint8Array(derived.t128));
       await this.platform.cache.put(`t512/${item.itemId}`, new Uint8Array(derived.t512));

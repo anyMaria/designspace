@@ -25,6 +25,9 @@ test('a notebook page holds text, pictures and links to the library, and saves i
   await page.keyboard.type('Make a frame');
   await notebook.locator('input[type=file]').setInputFiles('tests/e2e/fixtures/wide-circle.png');
   await expect(notebook.locator('.ds-page-item')).toHaveCount(1);
+  const list = await notebook.getByLabel('Notebooks and pages').boundingBox();
+  const title = await notebook.getByLabel('Title of the page').boundingBox();
+  expect(title!.x).toBeGreaterThan(list!.x + list!.width); // beside the list, not under it
 
   // A second page that names the first one.
   await notebook.getByRole('button', { name: /^New page in/ }).click();
@@ -42,8 +45,7 @@ test('a notebook page holds text, pictures and links to the library, and saves i
   await page.getByRole('tab', { name: 'List' }).click();
   await expect(page.locator('button.ds-list-tile')).toHaveCount(1);
   await page.locator('button.ds-list-tile').click();
-  await expect(page.getByLabel('Mentioned in')).toContainText('Figma basics');
-  await page.getByLabel('Mentioned in').getByRole('button').click();
+  await page.getByRole('button', { name: 'New notebook › Figma basics', exact: true }).click();
   await expect(notebook.locator('li[data-checked]')).toContainText('Make a frame');
   await expect(notebook.locator('.ds-page-item img')).toBeVisible();
 
@@ -53,7 +55,7 @@ test('a notebook page holds text, pictures and links to the library, and saves i
   expect(await notebook.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   await notebook.getByRole('button', { name: 'All pages' }).click();
   await notebook.getByLabel('Search in pages…').fill('after');
-  await expect(notebook.locator('.ds-notebook__page')).toHaveText(['Next steps']);
+  await expect(notebook.locator('.ds-notebook__page')).toContainText(['Next steps']);
   await page.setViewportSize({ width: 1280, height: 800 });
   await notebook.locator('.ds-notebook__page').click();
 

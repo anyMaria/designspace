@@ -131,6 +131,60 @@ function toSegment(p: Point, ax: number, ay: number, bx: number, by: number): nu
   return Math.hypot(p.x - ax - t * dx, p.y - ay - t * dy);
 }
 
+/** What is left of a line after a round eraser of `radius` went over it: the same line when it was
+ * not touched, and nothing when it was all rubbed out. */
+export function rubOut(points: number[], width: number, at: Point, radius: number): number[][] {
+  // The end of a line is round, so what stays begins half its width further away.
+  const reach = radius + width / 2;
+  const n = points.length;
+  const outside = (i: number): boolean =>
+    Math.hypot(points[i] - at.x, points[i + 1] - at.y) > reach;
+  if (n === 3) return outside(0) ? [points] : [];
+  const pieces: number[][] = [];
+  let piece: number[] = outside(0) ? points.slice(0, 3) : [];
+  let whole = piece.length > 0;
+  const close = (): void => {
+    if (lengthOf(piece) > width / 4) pieces.push(piece);
+    piece = [];
+    whole = false;
+  };
+  for (let i = 3; i < n; i += 3) {
+    const cut = crossing(points, i, at, reach);
+    if (cut) {
+      const between = (t: number): number[] =>
+        [0, 1, 2].map((k) => {
+          const value = points[i - 3 + k] + (points[i + k] - points[i - 3 + k]) * t;
+          return k === 2 ? Math.round(value * 100) / 100 : round(value);
+        });
+      if (cut[0] > 0) piece.push(...between(cut[0]));
+      close();
+      if (cut[1] < 1) piece.push(...between(cut[1]));
+    }
+    if (outside(i)) piece.push(points[i], points[i + 1], points[i + 2]);
+  }
+  if (whole) return [points];
+  close();
+  return pieces;
+}
+function lengthOf(points: number[]): number {
+  let length = 0;
+  for (let i = 3; i < points.length; i += 3)
+    length += Math.hypot(points[i] - points[i - 3], points[i + 1] - points[i - 2]);
+  return length;
+}
+/** The part of the way to point `i` that is inside the circle, from 0 to 1. */
+function crossing(points: number[], i: number, at: Point, r: number): [number, number] | null {
+  const [ax, ay] = [points[i - 3] - at.x, points[i - 2] - at.y];
+  const [dx, dy] = [points[i] - at.x - ax, points[i + 1] - at.y - ay];
+  const a = dx * dx + dy * dy;
+  if (a === 0) return null;
+  const b = ax * dx + ay * dy;
+  const root = b * b - a * (ax * ax + ay * ay - r * r);
+  if (root <= 0) return null;
+  const [from, to] = [(-b - Math.sqrt(root)) / a, (-b + Math.sqrt(root)) / a];
+  return to <= 0 || from >= 1 ? null : [Math.max(0, from), Math.min(1, to)];
+}
+
 /** Whether most of a line is inside a loop drawn around it. */
 export function isInside(line: InkLine, loop: Point[]): boolean {
   let inside = 0;

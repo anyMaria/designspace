@@ -6,12 +6,10 @@ import { added, changed, createRowsCommand, removed } from '@/commands/rowComman
 import { colors, inkStyle } from '@/design/tokens';
 import { isTypingTarget } from '@/lib/isTypingTarget';
 import {
-  addPoint,
   boundsOfAll,
   drawGrowingLine,
   drawInk,
   isInside,
-  touches,
   transformLine,
   type InkLine,
   type Point,
@@ -23,6 +21,8 @@ import { useInkUiStore, type WritingTool } from '@/state/inkUiStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { usePlaygroundStore } from '@/state/playgroundStore';
 import type { InkStroke } from '@/state/types';
+import { createEraser, type Eraser } from './eraser';
+import { startLine, type GrowingLine } from './growingLine';
 import { attachInkInput } from './inkInput';
 
 /** Writing on the open space: two see-through canvases over the map, one with what is written and
@@ -36,8 +36,8 @@ const SLOW_MS = 6;
 const STILL_MS = 120;
 
 type Action =
-  | { kind: 'line'; line: InkLine }
-  | { kind: 'erase'; gone: Set<string>; at: Point }
+  | { kind: 'line'; growing: GrowingLine }
+  | { kind: 'erase'; eraser: Eraser }
   | { kind: 'loop'; loop: Point[] }
   | { kind: 'move'; from: Point; by: Point }
   | { kind: 'scale'; box: Rect; by: number };
@@ -153,15 +153,14 @@ export function attachInkBoard(platform: Platform, engine: Engine): () => void {
       const { x, y } = engine.camera;
       drawnAt = { x, y, zoom: zoom() };
       written.style.transform = '';
-      const gone = action?.kind === 'erase' ? action.gone : null;
       const moving = action?.kind === 'move' || action?.kind === 'scale';
-      if (ctx && visible)
-        drawInk(
-          ctx,
-          moving ? [...lines().values()].filter((l) => !chosen.has(l.id)) : lines().values(),
-          view(),
-          gone ? (l) => (gone.has((l as InkStroke).id) ? 0.2 : 1) : undefined,
-        );
+      let shown: Iterable<InkLine> = lines().values();
+      if (moving) shown = [...lines().values()].filter((l) => !chosen.has(l.id));
+      if (action?.kind === 'erase') {
+        const { left } = action.eraser;
+        shown = [...lines().values()].flatMap((l) => left.get(l) ?? [l]);
+      }
+      if (ctx && visible) drawInk(ctx, shown, view());
       drawMs = performance.now() - start;
     }
     const ctx = prepare(now);
@@ -169,10 +168,11 @@ export function attachInkBoard(platform: Platform, engine: Engine): () => void {
     const px = 1 / zoom();
     ctx.lineWidth = 1.5 * px;
     ctx.strokeStyle = ACCENT;
-    if (action?.kind === 'line') drawGrowingLine(ctx, action.line);
+    if (action?.kind === 'line') drawGrowingLine(ctx, action.growing.line);
     if (action?.kind === 'erase') {
       ctx.beginPath();
-      ctx.arc(action.at.x, action.at.y, inkStyle.eraserRadiusPx * px, 0, 2 * Math.PI);
+      const { at, radius } = action.eraser;
+      ctx.arc(at.x, at.y, radius, 0, 2 * Math.PI);
       ctx.stroke();
     }
     if (action?.kind === 'loop') {
@@ -212,16 +212,6 @@ export function attachInkBoard(platform: Platform, engine: Engine): () => void {
 
   // ------------------------------------------------------------------------------- Writing
 
-  function erase(at: Point): void {
-    if (action?.kind !== 'erase') return;
-    action.at = at;
-    const radius = inkStyle.eraserRadiusPx / zoom();
-    const before = action.gone.size;
-    for (const line of lines().values())
-      if (!action.gone.has(line.id) && touches(line, at, radius)) action.gone.add(line.id);
-    redraw(action.gone.size !== before);
-  }
-
   function takeChosen(at: Point): Action | null {
     const box = boundsOfAll(chosenLines());
     if (!box) return null;
@@ -235,8 +225,9 @@ export function attachInkBoard(platform: Platform, engine: Engine): () => void {
   function begin(tool: WritingTool, screen: Point, pressure: number): void {
     const at = toBoard(screen);
     if (tool === 'eraser') {
-      action = { kind: 'erase', gone: new Set(), at };
-      erase(at);
+      const eraser = createEraser(at, 1 / zoom());
+      action = { kind: 'erase', eraser };
+      redraw(eraser.rub(lines().values(), at));
     } else if (tool === 'lasso') {
       action = takeChosen(at);
       if (!action) {
@@ -244,20 +235,19 @@ export function attachInkBoard(platform: Platform, engine: Engine): () => void {
         action = { kind: 'loop', loop: [at] };
       }
     } else {
-      const width = inkStyle.widths[tool][ui().widths[tool]] / zoom();
-      const line: InkLine = { tool, color: ui().colors[tool], width, points: [] };
-      addPoint(line.points, at, pressure, 0);
-      action = { kind: 'line', line };
+      const growing = startLine(1 / zoom(), () => redraw(false));
+      growing.add(at, pressure);
+      action = { kind: 'line', growing };
     }
     redraw(false);
   }
 
   function extend(screen: Point, pressure: number): void {
     const at = toBoard(screen);
-    if (action?.kind === 'line')
-      addPoint(action.line.points, at, pressure, inkStyle.nearestPx / zoom());
-    else if (action?.kind === 'erase') erase(at);
-    else if (action?.kind === 'loop') action.loop.push(at);
+    if (action?.kind === 'line') action.growing.add(at, pressure);
+    else if (action?.kind === 'erase') {
+      if (action.eraser.rub(lines().values(), at)) redraw(true);
+    } else if (action?.kind === 'loop') action.loop.push(at);
     else if (action?.kind === 'move')
       action.by = { x: at.x - action.from.x, y: at.y - action.from.y };
     else if (action?.kind === 'scale') {
@@ -273,15 +263,28 @@ export function attachInkBoard(platform: Platform, engine: Engine): () => void {
     const moved = done?.kind === 'move' || done?.kind === 'scale' ? chosenNow() : [];
     action = null;
     const boardId = usePlaygroundStore.getState().inkBoardId;
-    if (done?.kind === 'line' && boardId) {
-      const stroke = { id: newId(), boardId, createdAt: new Date().toISOString(), ...done.line };
-      run(platform, 'Write', [added('ink', stroke)]);
+    if (done?.kind === 'line') {
+      done.growing.stop();
+      const createdAt = new Date().toISOString();
+      if (boardId)
+        run(platform, 'Write', [
+          added('ink', { id: newId(), boardId, createdAt, ...done.growing.line }),
+        ]);
     } else if (done?.kind === 'erase') {
-      const gone = [...done.gone].flatMap((id) => lines().get(id) ?? []);
+      const { left } = done.eraser;
       run(
         platform,
         'Erase',
-        gone.map((line) => removed('ink', line)),
+        [...lines().values()].flatMap((line) => {
+          const pieces = left.get(line);
+          // As old as the line it was, so it stays under what was written over it.
+          return pieces
+            ? [
+                removed('ink', line),
+                ...pieces.map((p) => added('ink', { ...line, ...p, id: newId() })),
+              ]
+            : [];
+        }),
       );
     } else if (done?.kind === 'loop') {
       ui().choose([...lines().values()].filter((l) => isInside(l, done.loop)).map((l) => l.id));
@@ -296,6 +299,7 @@ export function attachInkBoard(platform: Platform, engine: Engine): () => void {
   }
 
   function cancel(): void {
+    if (action?.kind === 'line') action.growing.stop();
     action = null;
     redraw(true);
   }

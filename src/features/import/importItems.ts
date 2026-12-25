@@ -1,5 +1,6 @@
 import type { DbRow, DbStatement, Platform } from '@/platform/types';
 import type { Item, Placement } from '@/state/types';
+import { POSTER_IS_PICTURE } from '@/lib/videoFrame';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useBoardStore } from '@/state/boardStore';
 import { useImportStore } from '@/state/importStore';
@@ -277,6 +278,10 @@ export interface NewRow {
   hash: string;
   size: number;
   mime: string;
+  /** What takes the place of something else is as old as that was. */
+  createdAt?: string;
+  /** A picture to use as the video's thumbnail, by its path in the library folder. */
+  coverPath?: string | null;
 }
 
 export interface PlacementTarget {
@@ -325,6 +330,7 @@ export async function createRow(
 ): Promise<string> {
   const id = newId();
   const now = new Date().toISOString();
+  const createdAt = row.createdAt ?? now;
   const title = family?.title ?? row.fileName.replace(/\.[^.]+$/, '');
   const originBoardId = primary?.boardOnly ? primary.boardId : null;
   const fontFiles =
@@ -347,8 +353,8 @@ export async function createRow(
   const statements: DbStatement[] = [
     {
       sql: `INSERT INTO items
-        (id, kind, title, file_path, file_name, file_hash, file_size, mime, status, derived_v, created_at, updated_at, origin_board_id, notebook_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, ?)`,
+        (id, kind, title, file_path, file_name, file_hash, file_size, mime, status, derived_v, created_at, updated_at, origin_board_id, notebook_id, cover_path, poster_ms)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, ?, ?, ?)`,
       params: [
         id,
         row.kind,
@@ -358,10 +364,12 @@ export async function createRow(
         row.hash,
         row.size,
         row.mime,
-        now,
+        createdAt,
         now,
         originBoardId,
         notebookId,
+        row.coverPath ?? null,
+        row.coverPath ? POSTER_IS_PICTURE : null,
       ],
     },
   ];
@@ -413,7 +421,9 @@ export async function createRow(
     viewedAt: null,
     status: 'pending',
     derivedV: 0,
-    createdAt: now,
+    coverPath: row.coverPath ?? null,
+    posterMs: row.coverPath ? POSTER_IS_PICTURE : null,
+    createdAt,
     updatedAt: now,
     deletedAt: null,
     originBoardId,

@@ -43,6 +43,15 @@ export async function pointers(page: Page) {
       touchPoints: points.map(([x, y], id) => ({ x, y, id })),
     });
   return {
+    /** Draws through these points and keeps still at the end before letting go. */
+    penAndHold: async (points: At[]) => {
+      await send('mousePressed', points[0], true, 0.4);
+      for (let p = 1; p < points.length; p++)
+        for (let i = 1; i <= 8; i++)
+          await send('mouseMoved', between(points[p - 1], points[p], i), true, 0.4);
+      await page.waitForTimeout(800);
+      await send('mouseReleased', points[points.length - 1], true, 0);
+    },
     pen: (a: At, b: At) => line(a, b, true),
     mouse: (a: At, b: At) => line(a, b, false),
     finger: async (a: At, b: At) => {

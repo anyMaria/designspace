@@ -3283,3 +3283,23 @@ The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
 - **The Pencil starts writing by itself on boards only.** On the Library map it stays a pointer until the pen is chosen.
 - **Not tested with a real Apple Pencil.** Pen, finger and mouse were tested with simulated events in Chromium. Safari's way of
   telling a Pencil from a finger (`touchType`) was not tried on a device.
+
+## Patch 4 · Part 5: the second round (v0.26.0)
+
+- **Converting stays on the owner's PC.** They expected it on the server. JDownloader is a desktop program, a Cloudflare Worker
+  can't run it, and sites block rented servers often. The phone and iPad ask, and the PC converts.
+- **Links that JDownloader already had were lost.** Its clipboard monitoring takes a copied link first, and then ignores the same
+  link from the app. After four rounds without an answer the app takes those links over (`jd_adopt`): it moves them to its own
+  package and folder.
+- **"Collecting" is ignored after a while.** JDownloader says it for all links together, so one slow page held up every other.
+- **A failed try is remembered on the link** (`link_meta.filesProblem`) instead of in a message that goes away. Pages that
+  have no video fail silently when nobody asked for them.
+- **Thumbnails sync as pictures**, as before. `poster_ms = -1` says that the thumbnail is a picture; on the PC `cover_path` is the
+  file it was made from, so it can be made again. The picture gets the shape of the video, because that is the shape of its card.
+- **A post's own picture is only used when no other link has the same one**, because some sites answer with their logo.
+- **Two space switchers were on screen while Quick add was open**, and both answered a click ("Library shows twice"). Now only the
+  one on top does.
+- **The Drawing block of part 4 stays**, and handwriting on a page makes such blocks, so older pages and older versions of the app
+  understand each other.
+- **The owner asked for pushes to `main` without a pull request** (2026-12-25), after the tests pass.
+- **Not tested:** a real Pencil, a real JDownloader, real posts, and the small window's corners on Windows.

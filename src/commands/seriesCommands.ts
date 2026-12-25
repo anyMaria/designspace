@@ -38,12 +38,11 @@ export function createCreateSeriesCommand(
     deletedAt: null,
   };
   const make = createRowsCommand(platform, 'New series', [added('series', series)]);
-  const parts = itemIds.map((id) => [id]);
   const command =
-    parts.length > 0
+    itemIds.length > 0
       ? createCompositeCommand(make.label, [
           make,
-          createAddPartsCommand(platform, series.id, parts),
+          createMoveToSeriesCommand(platform, series.id, itemIds),
         ])
       : make;
   return { command, series };
@@ -90,6 +89,46 @@ export function createAddPartsCommand(
         : [];
     }),
   ]);
+}
+
+/** Items leave the series they are in. A part that has nothing left goes too. */
+export function createTakeOutOfSeriesCommand(platform: Platform, itemIds: string[]): Command {
+  const { items } = useLibraryStore.getState();
+  const { series_parts } = usePlaygroundStore.getState();
+  const index = currentIndex();
+  const partIds = new Set(itemIds.flatMap((id) => items.get(id)?.partId ?? []));
+  const empty = [...partIds].flatMap((id) => {
+    const part = series_parts.get(id);
+    const stays = (index.items.get(id) ?? []).some((i) => !itemIds.includes(i.id));
+    const written = part?.title || Object.values(part?.notes ?? {}).some(Boolean);
+    return part && !stays && !written ? [part] : [];
+  });
+  return createCompositeCommand('Take out of the series', [
+    createBulkSetItemFieldCommand(platform, itemIds, 'partId', null),
+    createRowsCommand(
+      platform,
+      '',
+      empty.map((part) => removed('series_parts', part)),
+    ),
+  ]);
+}
+
+/** Each item becomes the next part, and leaves the series it was in. */
+export function createMoveToSeriesCommand(
+  platform: Platform,
+  seriesId: string,
+  itemIds: string[],
+): Command {
+  const { items } = useLibraryStore.getState();
+  const elsewhere = itemIds.filter((id) => items.get(id)?.partId);
+  const add = createAddPartsCommand(
+    platform,
+    seriesId,
+    itemIds.map((id) => [id]),
+  );
+  return elsewhere.length === 0
+    ? add
+    : createCompositeCommand(add.label, [createTakeOutOfSeriesCommand(platform, elsewhere), add]);
 }
 
 /** The part goes; its items stay where they are. */

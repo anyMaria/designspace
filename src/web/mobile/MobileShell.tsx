@@ -3,6 +3,7 @@ import { Images, Inbox, LayoutGrid, NotebookPen, Plus } from 'lucide-react';
 import type { Platform } from '@/platform';
 import type { Engine } from '@/canvas/Engine';
 import { switchSpace } from '@/features/boards/switchSpace';
+import { ThumbnailDialog } from '@/features/details/ThumbnailDialog';
 import { ConnectionLabelDialog } from '@/features/connections/ConnectionLabelDialog';
 import { FocusView } from '@/features/focus/FocusView';
 import { ImportProgressCard } from '@/features/import/ImportProgressCard';
@@ -168,6 +169,7 @@ export function MobileShell({
         />
       )}
       <ConnectionLabelDialog platform={platform} />
+      <ThumbnailDialog platform={platform} />
       <TriageView platform={platform} />
       <FocusView platform={platform} engine={null} />
       <PdfPagePicker />

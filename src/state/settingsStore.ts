@@ -19,6 +19,8 @@ interface SettingsState {
   likedColors: string[];
   /** The owner's own series templates (Patch 4 · 2). */
   seriesTemplates: SeriesTemplate[];
+  /** The owner's own colours for writing, newest first (Patch 4 · 5). */
+  inkColors: string[];
 }
 
 export const useSettingsStore = create<SettingsState>(() => ({
@@ -28,4 +30,5 @@ export const useSettingsStore = create<SettingsState>(() => ({
   fontPreviewText: DEFAULT_PREVIEW_TEXT,
   likedColors: [],
   seriesTemplates: [],
+  inkColors: [],
 }));

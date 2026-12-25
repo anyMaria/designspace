@@ -1,74 +1,53 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
-import { Maximize2, Trash2 } from 'lucide-react';
+import { Check, Maximize2, Minimize2, PictureInPicture2 } from 'lucide-react';
 import type { Platform } from '@/platform/types';
 import type { Engine } from '@/canvas/Engine';
 import type { Item } from '@/state/types';
 import { openBlockingOverlay } from '@/app/overlayGate';
-import { createSetItemFieldCommand, createTrashCommand } from '@/commands/itemCommands';
-import { useHistoryStore } from '@/commands/history';
-import { Button, IconButton, ProgressBar, Thumb, Toggle } from '@/design/components';
+import { Button, IconButton, Toggle } from '@/design/components';
 import { SpaceSwitcher } from '@/features/boards/SpaceSwitcher';
+import { DetailsPanel } from '@/features/details/DetailsPanel';
+import { AllLinkFiles } from '@/features/downloads/LinkFiles';
 import { isTypingTarget } from '@/lib/isTypingTarget';
-import { useLiveSeries } from '@/features/series/useSeries';
-import { useDownloadStore } from '@/state/downloadStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useQuickAddStore } from '@/state/quickAddStore';
 import { en } from '@/i18n/en';
-import { collectClipboard, quickAddData, quickAddNote, setQuickAdd } from './addData';
+import {
+  collectClipboard,
+  onQuickWindow,
+  quickAddData,
+  quickAddNote,
+  setQuickAdd,
+  setQuickWide,
+} from './addData';
+import { groupRecent } from './groupRecent';
+import { QuickSeries } from './QuickSeries';
+import { RecentItem } from './RecentItem';
 import { useCollect } from './useCollect';
 import './quickAdd.css';
 
 const text = en.quickAdd;
-const RECENT = 30;
 
-/** One thing that was just added, with room to write down why. */
-function RecentItem({ platform, item }: { platform: Platform; item: Item }) {
-  const [why, setWhy] = useState(item.why ?? '');
-  const download = useDownloadStore((s) => s.downloads.get(item.id));
-  const title = item.title || item.bodyText || en.kind[item.kind];
-  const execute = useHistoryStore((s) => s.execute);
-
-  function save(): void {
-    useQuickAddStore.getState().setEditing(null);
-    const next = why.trim() || null;
-    if (next !== (item.why ?? null))
-      void execute(createSetItemFieldCommand(platform, item.id, 'why', next));
-  }
-
+/** Everything about one item, as in the app's own properties, with the video to look at again. */
+function WideDetails({ platform, item }: { platform: Platform; item: Item }) {
   return (
-    <li className="ds-quick__item">
-      <span className="ds-quick__thumb">
-        <Thumb platform={platform} item={item} size={128} enabled={item.status === 'ok'} />
-      </span>
-      <div className="ds-quick__text">
-        <span className="ds-quick__title">{title}</span>
-        {download && (
-          <ProgressBar
-            value={download.progress ?? undefined}
-            label={en.downloads.getting(download.host)}
-          />
-        )}
-        {item.kind !== 'note' && (
-          <input
-            className="ds-field"
-            value={why}
-            placeholder={text.why}
-            aria-label={text.whyFor(title)}
-            onFocus={() => useQuickAddStore.getState().setEditing(item.id)}
-            onChange={(e) => setWhy(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-            }}
-            onBlur={save}
-          />
-        )}
-      </div>
-      <IconButton
-        icon={<Trash2 size={16} strokeWidth={1.75} />}
-        label={text.remove(title)}
-        onClick={() => void execute(createTrashCommand(platform, [item.id]))}
-      />
-    </li>
+    <>
+      {item.kind === 'video' && item.filePath && (
+        <video
+          key={`${item.id}-player`}
+          className="ds-quick__player"
+          src={platform.media.originalUrl(item.filePath)}
+          poster={platform.cache.url(`t512/${item.id}`, item.thumbV)}
+          controls
+          playsInline
+        />
+      )}
+      {item.kind === 'note' ? (
+        <p>{item.bodyText}</p>
+      ) : (
+        <DetailsPanel key={item.id} platform={platform} item={item} />
+      )}
+    </>
   );
 }
 
@@ -102,18 +81,14 @@ function QuickAddScreen({
   engine: Engine | null;
   libraryBoardId: string;
 }) {
-  const { since, collecting, setCollecting, seriesId } = useQuickAddStore();
-  const allSeries = useLiveSeries();
+  const { since, collecting, setCollecting, seriesId, wide } = useQuickAddStore();
   const items = useLibraryStore((s) => s.items);
   const [over, setOver] = useState(false);
-  const recent = useMemo(
-    () =>
-      [...items.values()]
-        .filter((i) => !i.deletedAt && i.createdAt >= since)
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
-        .slice(0, RECENT),
-    [items, since],
-  );
+  const recent = useMemo(() => groupRecent(items.values(), since), [items, since]);
+  /** The row whose fields show: the newest one of a series, until the owner chooses. */
+  const [chosen, setChosen] = useState<string | null | undefined>();
+  const openKey = chosen === undefined ? (seriesId || wide ? recent.at(0)?.key : null) : chosen;
+  const shown = recent.find((r) => r.key === openKey);
   const at = () => engine?.viewportCenter() ?? { x: 0, y: 0 };
 
   // The map underneath leaves drops, pastes and single keys alone.
@@ -142,6 +117,7 @@ function QuickAddScreen({
   return (
     <div
       className="ds-quick"
+      data-wide={wide || undefined}
       role="region"
       aria-label={text.title}
       onDragOver={(e) => {
@@ -156,48 +132,78 @@ function QuickAddScreen({
       <header className="ds-quick__bar">
         <span className="ds-quick__hint">{text.addingTo}</span>
         <SpaceSwitcher platform={platform} libraryBoardId={libraryBoardId} placesOnly />
-        <Button
-          variant="ghost"
-          aria-label={text.back}
-          icon={<Maximize2 size={18} strokeWidth={1.75} />}
-          onClick={() => void setQuickAdd(platform, false)}
-        />
+        {!wide && platform.window.nextQuickCorner && (
+          <IconButton
+            icon={<PictureInPicture2 size={18} strokeWidth={1.75} />}
+            label={text.corner}
+            onClick={() => void platform.window.nextQuickCorner?.()}
+          />
+        )}
       </header>
-      {allSeries.length > 0 && (
-        <label className="ds-quick__bar">
-          <span className="ds-quick__hint">{en.series.addingTo}</span>
-          <select
-            className="ds-field"
-            value={seriesId ?? ''}
-            onChange={(e) => useQuickAddStore.setState({ seriesId: e.target.value || null })}
+      <div className="ds-quick__main">
+        <div className="ds-quick__side">
+          <QuickSeries platform={platform} />
+          <div
+            className={over ? 'ds-quick__drop ds-quick__drop--over' : 'ds-quick__drop'}
+            data-less={recent.length > 0 || undefined}
           >
-            <option value="">{en.series.noSeries}</option>
-            {allSeries.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
+            <strong>{text.drop}</strong>
+            <span className="ds-quick__hint">{collecting ? text.collecting : text.paste}</span>
+          </div>
+          <div className="ds-quick__bar">
+            <div>
+              <div>{text.collect}</div>
+              <div className="ds-quick__hint">{text.collectHelp}</div>
+            </div>
+            <Toggle checked={collecting} onChange={setCollecting} label={text.collect} />
+          </div>
+          <QuickNote onAdd={(note) => void quickAddNote(platform, note, at())} />
+          {recent.length > 0 && (
+            <div className="ds-quick__bar">
+              <h2 className="ds-quick__heading">{text.recent}</h2>
+              {recent.length > 1 && (
+                <AllLinkFiles platform={platform} items={recent.flatMap((r) => r.items)} />
+              )}
+            </div>
+          )}
+          <ul className="ds-quick__list">
+            {recent.map(({ key, items: its }) => (
+              <RecentItem
+                key={key}
+                platform={platform}
+                items={its}
+                isOpen={key === openKey}
+                beside={wide}
+                onToggle={() => setChosen(key === openKey && !wide ? null : key)}
+              />
             ))}
-          </select>
-        </label>
-      )}
-      <div className={over ? 'ds-quick__drop ds-quick__drop--over' : 'ds-quick__drop'}>
-        <strong>{text.drop}</strong>
-        <span className="ds-quick__hint">{collecting ? text.collecting : text.paste}</span>
-      </div>
-      <div className="ds-quick__bar">
-        <div>
-          <div>{text.collect}</div>
-          <div className="ds-quick__hint">{text.collectHelp}</div>
+          </ul>
         </div>
-        <Toggle checked={collecting} onChange={setCollecting} label={text.collect} />
+        {wide && (
+          <div className="ds-quick__detail">
+            {shown ? (
+              <WideDetails key={shown.key} platform={platform} item={shown.items[0]} />
+            ) : (
+              <p className="ds-quick__hint">{recent.length ? text.chooseOne : text.nothingYet}</p>
+            )}
+          </div>
+        )}
       </div>
-      <QuickNote onAdd={(note) => void quickAddNote(platform, note, at())} />
-      {recent.length > 0 && <h2 className="ds-quick__heading">{text.recent}</h2>}
-      <ul className="ds-quick__list">
-        {recent.map((item) => (
-          <RecentItem key={item.id} platform={platform} item={item} />
-        ))}
-      </ul>
+      <footer className="ds-quick__foot">
+        <Button
+          icon={wide ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          onClick={() => void setQuickWide(platform, !wide)}
+        >
+          {wide ? text.small : text.addDetails}
+        </Button>
+        <Button
+          variant="primary"
+          icon={<Check size={16} />}
+          onClick={() => void setQuickAdd(platform, false)}
+        >
+          {text.finish}
+        </Button>
+      </footer>
     </div>
   );
 }
@@ -211,6 +217,6 @@ export function QuickAdd(props: {
 }) {
   const { platform } = props;
   const open = useQuickAddStore((s) => s.open);
-  useEffect(() => platform.window.onQuickChange?.(useQuickAddStore.getState().setOpen), [platform]);
+  useEffect(() => platform.window.onQuickChange?.(onQuickWindow), [platform]);
   return open ? <QuickAddScreen {...props} /> : null;
 }

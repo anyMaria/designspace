@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ListVideo, Map as MapIcon, Plus } from 'lucide-react';
+import { LayoutTemplate, Map as MapIcon, Plus } from 'lucide-react';
 import type { Platform } from '@/platform';
 import { createCreateBoardCommand } from '@/commands/boardCommands';
 import { useHistoryStore } from '@/commands/history';
@@ -73,7 +73,7 @@ export function BoardsScreen({
         <h1 className="font-display">{t.boards}</h1>
         <Button
           variant="secondary"
-          icon={<ListVideo size={16} />}
+          icon={<LayoutTemplate size={16} />}
           onClick={() => usePlaygroundUiStore.getState().openSeries()}
         >
           {en.series.open}

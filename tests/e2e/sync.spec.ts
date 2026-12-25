@@ -112,9 +112,9 @@ test('what is added on one device appears on the other, also after being offline
 
 test('series, notebook pages and writing arrive on the other device', async ({ browser }) => {
   const pc = await startPc(browser);
-  await pc.getByRole('button', { name: 'Series', exact: true }).click();
+  await pc.getByRole('button', { name: 'Templates', exact: true }).click();
   const series = pc.getByRole('region', { name: 'Series' });
-  await series.getByRole('button', { name: 'New series' }).click();
+  await series.getByRole('button', { name: 'Start a series' }).first().click();
   await series.getByLabel('Name of the series').fill('Hand poses');
   await series.getByRole('button', { name: 'Create' }).click();
   await series.locator('input[type=file]').setInputFiles(`${FIXTURES}/red-square.png`);
@@ -143,7 +143,7 @@ test('series, notebook pages and writing arrive on the other device', async ({ b
   await expect(phone.getByLabel('Text of the page')).toContainText('Start with a frame');
   await phone.getByRole('button', { name: 'Close' }).tap();
   await phone.getByRole('button', { name: 'Boards' }).tap();
-  await phone.getByRole('button', { name: 'Series' }).tap();
+  await phone.getByRole('button', { name: 'Templates' }).tap();
   await expect(phone.getByRole('button', { name: /Hand poses/ })).toBeVisible();
   await phone.getByRole('button', { name: 'Close' }).tap();
 

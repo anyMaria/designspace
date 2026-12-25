@@ -13,7 +13,10 @@ import {
   createCreatePageCommand,
   createMovePageCommand,
   createMovePageToCommand,
+  createPutInNewNotebookCommand,
+  createPutInNotebookCommand,
   createSavePageCommand,
+  createTakeOffPageCommand,
   createTrashPageCommand,
 } from './notebookCommands';
 import type { Command } from './types';
@@ -99,6 +102,34 @@ describe('notebooks', () => {
       [p.id, 'a'],
       [p.id, 'b'],
     ]);
+  });
+
+  it('collects things from the library on one page of a notebook', async () => {
+    addPicture('a', null);
+    addPicture('b', null);
+    const id = await newNotebook('Branding');
+    await run(createPutInNotebookCommand(db.platform, id, ['a']));
+    await run(createPutInNotebookCommand(db.platform, id, ['a', 'b']));
+    expect(titles(id)).toEqual(['Collected']);
+    const collected = () =>
+      [...useLibraryStore.getState().items.values()].find((i) => i.title === 'Collected')!;
+    expect(itemsOnPage(collected().body)).toEqual(['a', 'b']);
+    await run(createTakeOffPageCommand(db.platform, collected(), ['a']));
+    expect(itemsOnPage(collected().body)).toEqual(['b']);
+    await undo();
+    expect(itemsOnPage(collected().body)).toEqual(['a', 'b']);
+  });
+
+  it('makes the notebook too, in one step', async () => {
+    addPicture('a', null);
+    await run(createPutInNewNotebookCommand(db.platform, 'Branding', ['a']));
+    const live = () => db.select('SELECT name FROM notebooks WHERE deleted_at IS NULL');
+    expect(live()).toEqual([{ name: 'Branding' }]);
+    await undo();
+    expect(live()).toEqual([]);
+    expect(db.select(`SELECT id FROM items WHERE kind = 'note' AND deleted_at IS NULL`)).toEqual(
+      [],
+    );
   });
 
   it('takes only its own pictures to the Trash, and brings them back', async () => {

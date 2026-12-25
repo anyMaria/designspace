@@ -37,7 +37,7 @@ test('Quick add takes many links and notes onto the chosen board', async ({ page
   const overflow = await quick.evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(overflow).toBe(0);
 
-  await quick.getByRole('button', { name: 'Back to the full app' }).click();
+  await quick.getByRole('button', { name: 'Finish' }).click();
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(quick).toBeHidden();
   await page.getByRole('tab', { name: 'List' }).click();
@@ -62,4 +62,41 @@ test('Collect while I copy adds links and leaves other text alone', async ({ pag
   await expect(quick.getByRole('listitem')).toHaveCount(0);
   await copy('https://example.com/after');
   await expect(quick.getByRole('listitem')).toHaveCount(1);
+});
+
+test('Quick add fills in a series, shows one menu, and goes full screen for the details', async ({
+  page,
+}) => {
+  await page.goto('/');
+  // The app's own menu was used before: only Quick add's may open now.
+  await page.getByRole('button', { name: 'Switch space' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Quick add, beside your browser' }).click();
+  await page.setViewportSize({ width: 340, height: 640 });
+  const quick = page.getByRole('region', { name: 'Quick add' });
+  await quick.getByRole('button', { name: 'Switch space' }).click();
+  await expect(page.getByRole('menu')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+
+  await quick.getByLabel('Part of').selectOption('New series…');
+  await quick.getByLabel('Name of the series').fill('Hand poses');
+  await quick.getByRole('button', { name: 'Educational series' }).click();
+  await drop(page, 'https://example.com/part-1\nhttps://example.com/part-2');
+  await expect(quick.getByText('Part 2 of Hand poses')).toBeVisible();
+  await quick.getByLabel('Key points').fill('Start with the palm');
+  await quick.getByLabel('To try').click();
+  expect(await quick.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+
+  await quick.getByRole('button', { name: 'Full screen, add details' }).click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(quick.getByLabel('Key points')).toHaveValue('Start with the palm');
+  await expect(quick.getByRole('button', { name: 'Open on example.com' })).toBeVisible();
+  await quick
+    .getByRole('button', { name: /^Fill in more for/ })
+    .last()
+    .click();
+  await expect(quick.getByText('Part 1 of Hand poses')).toBeVisible();
+  await expect(quick.getByLabel('Key points')).toHaveValue('');
+  await quick.getByRole('button', { name: 'Finish' }).click();
+  await expect(quick).toBeHidden();
 });

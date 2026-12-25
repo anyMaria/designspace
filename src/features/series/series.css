@@ -78,6 +78,50 @@
   color: var(--text-2);
 }
 
+.ds-series-home > section {
+  margin-bottom: var(--space-6);
+}
+.ds-series-home h2 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-lg);
+}
+#ds-all-series {
+  margin-bottom: var(--space-3);
+}
+.ds-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  align-items: start;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ds-template {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--surface-1);
+}
+.ds-template > .ds-place__row {
+  width: 100%;
+}
+.ds-template__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: 32px;
+}
+.ds-template__head > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
 .ds-series-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -128,38 +172,6 @@
   padding: var(--space-4);
   border-radius: var(--radius-panel);
   background: var(--surface-1);
-}
-.ds-series-new fieldset {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  border: none;
-}
-.ds-series-new legend {
-  margin-bottom: var(--space-2);
-  color: var(--text-2);
-}
-.ds-series-template {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius-input);
-  background: var(--surface-2);
-  cursor: pointer;
-}
-.ds-series-template:has(:checked) {
-  outline: 2px solid var(--accent);
-}
-.ds-series-template input {
-  accent-color: var(--accent);
-}
-.ds-series-template > span:nth-child(2) {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
 }
 .ds-series-shared {
   display: grid;
@@ -244,8 +256,14 @@
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
+.ds-part__items > .ds-source {
+  flex-basis: 100%;
+}
 .ds-part__item:only-of-type {
   flex-basis: 100%;
+}
+.ds-linked > .ds-part__fields {
+  margin-top: var(--space-2);
 }
 .ds-part__fields {
   display: flex;
@@ -274,7 +292,7 @@
   .ds-part__body {
     grid-template-columns: 96px 1fr;
   }
-  .ds-part__items .ds-place__muted {
+  .ds-part__items > .ds-place__muted {
     display: none;
   }
 }

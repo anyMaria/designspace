@@ -48,7 +48,8 @@ import { contextMenuItemIds, type ContextMenuItemId } from './contextMenuItems';
 import type { Item } from '@/state/types';
 import { useEscape } from '@/app/useEscape';
 import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
-import { getFiles, wayToFiles } from '@/features/downloads/getFiles';
+import { useThumbnailStore } from '@/state/thumbnailStore';
+import { getAllFiles, wayToFiles } from '@/features/downloads/getFiles';
 import { canFetchLinks, chooseLinkPicture, tryLinkAgain } from '@/features/import/linkPicture';
 
 /** Right-click menu for a canvas item — §2.4. "Create board from selection" (M4-2) and, while
@@ -93,7 +94,10 @@ export function ContextMenu({
 
   function getLinkFiles(): void {
     onClose();
-    void getFiles(platform, state.itemId);
+    getAllFiles(
+      platform,
+      withFiles.map((i) => i.id),
+    );
   }
 
   async function copyImage(): Promise<void> {
@@ -352,6 +356,7 @@ export function ContextMenu({
   const selectedItems = ids
     .map((id) => useLibraryStore.getState().items.get(id))
     .filter((i): i is Item => !!i);
+  const withFiles = selectedItems.filter((i) => wayToFiles(platform, i));
 
   const collectionName =
     selectedItems.find((i) => !!i.fontCollection)?.title ?? en.fontCollection.defaultName;
@@ -413,7 +418,19 @@ export function ContextMenu({
       },
     },
     'link-get-file': { id: 'link-get-file', label: en.downloads.getFile, onSelect: getLinkFiles },
-    'link-get-files': { id: 'link-get-files', label: en.downloads.get, onSelect: getLinkFiles },
+    'link-get-files': {
+      id: 'link-get-files',
+      label: en.downloads.getMany(withFiles.length),
+      onSelect: getLinkFiles,
+    },
+    'video-thumbnail': {
+      id: 'video-thumbnail',
+      label: en.thumbnail.choose,
+      onSelect: () => {
+        onClose();
+        useThumbnailStore.getState().open(state.itemId);
+      },
+    },
     'add-to-series': {
       id: 'add-to-series',
       label: en.series.addTo,
@@ -556,7 +573,12 @@ export function ContextMenu({
               cropped,
               inCollection: !!memberOf,
               canFetchLinks: canFetchLinks(platform),
-              filesFrom: selectedItems.length === 1 ? wayToFiles(platform, selectedItems[0]) : null,
+              filesFrom:
+                withFiles.length === 0
+                  ? null
+                  : withFiles.length === 1 && wayToFiles(platform, withFiles[0]) === 'direct'
+                    ? 'direct'
+                    : 'page',
             }).map((id) => entries[id])}
           />
         </Popover>

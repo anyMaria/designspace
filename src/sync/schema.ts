@@ -197,7 +197,13 @@ export const TABLE_BY_NAME = new Map(SYNC_TABLES.map((t) => [t.name, t]));
 /** The part of `meta.settings` that belongs to the library, not to one computer. Synced as if it
  * were a table: key = the setting's name, one field called `value`. */
 export const SETTINGS_TABLE = 'settings';
-export const SHARED_SETTINGS = ['likedColors', 'fontPreviewText', 'snapping', 'seriesTemplates'];
+export const SHARED_SETTINGS = [
+  'likedColors',
+  'fontPreviewText',
+  'snapping',
+  'seriesTemplates',
+  'inkColors',
+];
 
 /** The pseudo-field that says whether the row itself exists. */
 export const ROW = '*';

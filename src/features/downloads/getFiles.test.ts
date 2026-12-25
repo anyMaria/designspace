@@ -13,7 +13,8 @@ vi.mock('@/workers/ingestQueue', () => ({ ...queue, CURRENT_DERIVED_V: 1 }));
 vi.mock('@/workers/videoIngestQueue', () => ({ getVideoIngestQueue: queue.getIngestQueue }));
 vi.mock('@/workers/pdfIngestQueue', () => ({ getPdfIngestQueue: queue.getIngestQueue }));
 vi.mock('@/workers/fontIngestQueue', () => ({ getFontIngestQueue: queue.getIngestQueue }));
-const { filesFromPage, getFiles, getFilesOfNewLink } = await import('./getFiles');
+const { filesFromPage, getFiles, getFilesOfNewLink, offerOldLinks, statusNextRound } =
+  await import('./getFiles');
 
 const file = (name: string, more: Partial<DownloadedFile> = {}): DownloadedFile => ({
   name,
@@ -24,14 +25,21 @@ const file = (name: string, more: Partial<DownloadedFile> = {}): DownloadedFile 
   ...more,
 });
 
-function jdownloader(phases: (JdStatus['phase'] | 'lost')[], files = [file('clip.mp4')]) {
+function jdownloader(
+  phases: (JdStatus['phase'] | 'lost')[],
+  files = [file('clip.mp4')],
+  more: Partial<JdStatus> = {},
+) {
   let i = 0;
   return {
-    status: vi.fn(() => {
+    statuses: vi.fn((jobs: string[]) => {
       const phase = phases[Math.min(i++, phases.length - 1)];
       if (phase === 'lost') return Promise.reject(new Error('lost'));
-      return Promise.resolve({ phase, loaded: phase === 'downloading' ? i : 0, total: 100 });
+      const loaded = phase === 'downloading' ? i : 0;
+      const status = { phase, loaded, total: 100, collecting: false, note: null, caption: null };
+      return Promise.resolve(Object.fromEntries(jobs.map((job) => [job, { ...status, ...more }])));
     }),
+    adopt: vi.fn(() => Promise.resolve(true)),
     add: vi.fn(() => Promise.resolve()),
     start: vi.fn(() => Promise.resolve()),
     collect: vi.fn(() => Promise.resolve(files)),
@@ -67,22 +75,25 @@ const alive = () => db.select('SELECT * FROM items WHERE deleted_at IS NULL ORDE
 beforeEach(async () => {
   db = await dbPlatform();
   useHistoryStore.setState({ past: [], future: [] });
-  useDownloadStore.setState({ downloads: new Map() });
+  useDownloadStore.setState({ downloads: new Map(), failed: new Map(), offered: [] });
   useToastStore.setState({ toasts: [] });
   useSettingsStore.setState({ offlineMode: false });
-  useUiStore.setState({ jdownloader: true, jdHintShown: false });
+  useUiStore.setState({ jdownloader: true, jdHintShown: false, jdOldOffered: false });
 });
 
 describe('waiting for JDownloader', () => {
   const now = (): Promise<void> => Promise.resolve();
   const run = (jd: FakeJd) => {
     useDownloadStore.getState().set('job', { host: 'x', progress: null });
-    return filesFromPage(jd as unknown as JDownloaderBackend, 'job', POST, vi.fn(), now);
+    return filesFromPage(jd as unknown as JDownloaderBackend, 'job', POST, vi.fn(), {
+      wait: now,
+      most: 1000,
+    });
   };
 
   it('hands over the page, waits and collects, then clears up', async () => {
     const jd = jdownloader(['empty', 'searching', 'lost', 'found', 'downloading', 'finished']);
-    expect(await run(jd)).toHaveLength(1);
+    expect((await run(jd)).files).toHaveLength(1);
     expect(jd.add).toHaveBeenCalledWith('job', POST);
     expect(jd.start).not.toHaveBeenCalled();
     expect(jd.forget).toHaveBeenCalledWith('job');
@@ -99,6 +110,32 @@ describe('waiting for JDownloader', () => {
     await expect(run(jd)).rejects.toMatchObject({ reason: 'nothing' });
     expect(jd.start).toHaveBeenCalledTimes(1);
     expect(jd.forget).toHaveBeenCalled();
+  });
+
+  it('takes over a link that JDownloader had already picked up from the clipboard', async () => {
+    const jd = jdownloader(['empty', ...Array<JdStatus['phase']>(6).fill('empty'), 'finished']);
+    await run(jd);
+    expect(jd.adopt).toHaveBeenCalledTimes(1);
+    expect(jd.adopt).toHaveBeenCalledWith('job', POST);
+  });
+
+  it('gives up soon on a post that is gone, with what JDownloader says', async () => {
+    const jd = jdownloader(['offline'], [], { note: 'File not found' });
+    await expect(run(jd)).rejects.toMatchObject({ reason: 'offline', note: 'File not found' });
+    expect(jd.statuses.mock.calls.length).toBeLessThan(6);
+  });
+
+  it('asks before it gets something very large', async () => {
+    const jd = jdownloader(['empty', 'downloading'], [], { total: 2000 });
+    await expect(run(jd)).rejects.toMatchObject({ reason: 'large' });
+    expect(jd.forget).toHaveBeenCalled();
+  });
+
+  it('asks about all links at once', async () => {
+    const jd = jdownloader(['finished']) as unknown as JDownloaderBackend;
+    await Promise.all(['a', 'b', 'c'].map((job) => statusNextRound(jd, job, now)));
+    expect(jd.statuses).toHaveBeenCalledTimes(1);
+    expect(jd.statuses).toHaveBeenCalledWith(['a', 'b', 'c']);
   });
 
   it('gives up when JDownloader is gone', async () => {
@@ -173,7 +210,58 @@ describe('a link that becomes its files', () => {
     await getFiles(db.platform, 'link');
     expect(alive().map((r) => r.id)).toEqual(['link']);
     expect(JSON.parse(String(alive()[0].link_meta))).toMatchObject({ files: 'failed' });
-    expect(useToastStore.getState().toasts[0].message).toContain('larger than 4 GB');
+    expect(useDownloadStore.getState().failed.get('link')).toMatchObject({ code: 'too_large' });
+  });
+
+  it('keeps the link, its date, and the picture of the post as the thumbnail', async () => {
+    addLink('lib', 'https://example.com/clip.mp4');
+    db.run(
+      `UPDATE items SET created_at = '2026-01-01', cover_path = 'media/cover.jpg',
+         link_meta = json_set(link_meta, '$.imageUrl', 'https://example.com/cover.jpg')`,
+    );
+    db.open('lib');
+    db.platform.net = {
+      linkMeta: vi.fn(),
+      enabled: () => true,
+      downloadFile: () => Promise.resolve(file('clip.mp4')),
+    };
+    await getFiles(db.platform, 'link');
+    expect(alive()[0]).toMatchObject({
+      created_at: '2026-01-01',
+      source_url: 'https://example.com/clip.mp4',
+      cover_path: 'media/cover.jpg',
+      poster_ms: -1,
+    });
+  });
+
+  it('on a phone, leaves it to the PC', async () => {
+    addLink('lib');
+    const phone = { ...db.platform, kind: 'web' as const };
+    await getFiles(phone, 'link');
+    expect(JSON.parse(String(alive()[0].link_meta))).toMatchObject({
+      files: 'wanted',
+      filesAnySize: true,
+    });
+    expect(useDownloadStore.getState().downloads.size).toBe(0);
+  });
+
+  it('tries video pages by itself, and offers the others', async () => {
+    addLink('lib', 'https://example.com/article');
+    const jd = jdownloader(['empty']);
+    db.platform.net = { linkMeta: vi.fn(), enabled: () => true, jd: jd as never };
+    await getFilesOfNewLink(db.platform, 'link');
+    expect(jd.statuses).not.toHaveBeenCalled();
+    expect(useDownloadStore.getState().offered).toEqual(['link']);
+  });
+
+  it('offers older video links once', () => {
+    addLink('lib', 'https://vimeo.com/12345');
+    db.platform.net = { linkMeta: vi.fn(), enabled: () => true, jd: jdownloader([]) as never };
+    offerOldLinks(db.platform);
+    expect(useDownloadStore.getState().offered).toEqual(['link']);
+    useDownloadStore.getState().putAway();
+    offerOldLinks(db.platform);
+    expect(useDownloadStore.getState().offered).toEqual([]);
   });
 
   it('tells once that JDownloader could help, and does nothing in Offline mode', async () => {
@@ -187,6 +275,6 @@ describe('a link that becomes its files', () => {
     useUiStore.setState({ jdownloader: true });
     useSettingsStore.setState({ offlineMode: true });
     await getFilesOfNewLink(db.platform, 'link');
-    expect(jd.status).not.toHaveBeenCalled();
+    expect(jd.statuses).not.toHaveBeenCalled();
   });
 });

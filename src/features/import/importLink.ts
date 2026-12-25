@@ -13,7 +13,7 @@ import {
   type DropPoint,
   type PlacementTarget,
 } from './importItems';
-import { isPost } from '@/lib/linkKinds';
+import { isGate } from '@/lib/linkKinds';
 import { looksLikeImageUrl } from '@/lib/urlDetect';
 import { getFilesOfNewLink } from '@/features/downloads/getFiles';
 import { candidatesOf, importFirstImage } from './linkCover';
@@ -143,15 +143,22 @@ export async function enrichLink(platform: Platform, id: string, url: string): P
     const fetched = await platform.net.linkMeta(url);
     // Instagram and others send visitors without an account to a sign-in page. That is not the
     // post: keep the link as it was added.
-    if (isPost(new URL(url)) && !isPost(new URL(fetched.finalUrl))) {
+    if (isGate(new URL(url), new URL(fetched.finalUrl))) {
       await markFetchFailed(platform, id);
       return;
     }
     const title = fetched.title || fetched.siteName || safeHostname(fetched.finalUrl);
 
-    const existingCover = useLibraryStore.getState().items.get(id)?.coverPath ?? null;
+    const before = useLibraryStore.getState().items.get(id);
+    const existingCover = before?.coverPath ?? null;
     const cover = await importFirstImage(candidatesOf(fetched), (u) => platform.media.importUrl(u));
-    const meta = { ...fetched, fetcherV: LINK_FETCHER_V, noPicture: !cover && !existingCover };
+    const { files, filesProblem, filesAnySize } = before?.linkMeta ?? {};
+    const meta = {
+      ...fetched,
+      ...(files && { files, filesProblem, filesAnySize }),
+      fetcherV: LINK_FETCHER_V,
+      noPicture: !cover && !existingCover,
+    };
 
     await platform.db.execute(
       'UPDATE items SET title = ?, url = ?, link_meta = ?, updated_at = ? WHERE id = ?',

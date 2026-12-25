@@ -1,4 +1,4 @@
-.ds-notebook {
+.ds-place.ds-notebook {
   flex-direction: row;
 }
 .ds-notebook__list {
@@ -96,10 +96,18 @@
 .ds-notebook__page > svg {
   flex: none;
 }
-.ds-notebook__page > span {
+.ds-notebook__name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ds-notebook__name > * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.ds-notebook__name > small {
+  color: var(--text-3);
 }
 .ds-notebook__page:hover {
   background: var(--surface-2);
@@ -169,6 +177,63 @@
 .ds-page__title::placeholder {
   color: var(--text-3);
 }
+/* In an item's properties: what it is linked to. */
+.ds-linked {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.ds-linked__row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.ds-linked__open,
+.ds-linked__remove {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 32px;
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.ds-linked__open {
+  flex: 1;
+  min-width: 0;
+}
+.ds-linked__open > svg {
+  flex: none;
+}
+.ds-linked__open > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-linked__open:hover {
+  text-decoration: underline;
+}
+.ds-linked__remove {
+  justify-content: center;
+  color: var(--text-3);
+}
+.ds-linked__templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.ds-linked__hint {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
 .ds-page-chips {
   display: flex;
   flex-wrap: wrap;

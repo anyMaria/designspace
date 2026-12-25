@@ -15,8 +15,10 @@ import {
   createJoinPartCommand,
   createLineUpSeriesCommand,
   createMovePartCommand,
+  createMoveToSeriesCommand,
   createRemovePartCommand,
   createSetSeriesCreatorCommand,
+  createTakeOutOfSeriesCommand,
 } from './seriesCommands';
 import { changed, createRowsCommand } from './rowCommands';
 import type { Command } from './types';
@@ -87,6 +89,25 @@ describe('series', () => {
       { item_id: 'a' },
       { item_id: 'b' },
     ]);
+  });
+
+  it('takes an item out, and keeps the part only when something is written in it', async () => {
+    const series = await makeSeries(['a', 'b']);
+    const [first] = partsOf(series);
+    const notes = { x: 'Start with the palm' };
+    await run(createRowsCommand(db.platform, '', changed('series_parts', first.id, { notes })));
+    await run(createTakeOutOfSeriesCommand(db.platform, ['a', 'b']));
+    expect(partsOf(series).map((p) => p.id)).toEqual([first.id]);
+    expect(order(series)).toEqual([]);
+    await undo();
+    expect(order(series)).toEqual(['a', 'b']);
+  });
+
+  it('moves an item to another series', async () => {
+    const one = await makeSeries(['a', 'b']);
+    const two = await makeSeries(['c']);
+    await run(createMoveToSeriesCommand(db.platform, two.id, ['a']));
+    expect([order(one), order(two)]).toEqual([['b'], ['c', 'a']]);
   });
 
   it('moves, joins and removes parts', async () => {

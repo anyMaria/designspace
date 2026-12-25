@@ -23,6 +23,8 @@ interface UiState {
   jdownloader: boolean;
   /** Machine setting: the owner has been told once that JDownloader can do that. */
   jdHintShown: boolean;
+  /** Machine setting: older video links have been offered once, see `offerOldLinks`. */
+  jdOldOffered: boolean;
   /** Machine setting: Ctrl+Shift+Space opens Quick add from any program. */
   quickShortcut: boolean;
   /** Live state, not persisted. */
@@ -63,6 +65,7 @@ export const useUiStore = create<UiState>((set) => ({
   keepRunning: false,
   jdownloader: false,
   jdHintShown: false,
+  jdOldOffered: false,
   quickShortcut: true,
   fullscreen: false,
   dotGridDensity: 'normal',

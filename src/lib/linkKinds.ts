@@ -14,14 +14,49 @@ export function leadsToFile(url: URL): boolean {
  * pages can hold a video too (a long YouTube talk), but there the owner asks for it. */
 const POSTS: [host: RegExp, path: RegExp][] = [
   [/(^|\.)instagram\.com$/, /^\/([\w.]+\/)?(reels?|p|tv)\/[\w-]+/],
+  [/(^|\.)instagram\.com$/, /^\/share\/[\w-]+/],
   [/(^|\.)tiktok\.com$/, /^\/(@[\w.-]+\/(video|photo)\/\d+|t\/\w+)/],
   [/^v[mt]\.tiktok\.com$/, /^\/\w+/],
   [/(^|\.)youtube\.com$/, /^\/shorts\/[\w-]+/],
-  [/(^|\.)facebook\.com$/, /^\/(reel|share\/r)\/\w+/],
+  [/(^|\.)facebook\.com$/, /^\/(reel|share\/[rv])\/\w+/],
 ];
 
+/** Pages that are there for a video, short or long, or that often have one or pictures. They are
+ * tried by themselves too, but when there is nothing to get it is no failure worth a message. */
+const VIDEO_PAGES: [host: RegExp, path: RegExp][] = [
+  [/(^|\.)youtube\.com$/, /^\/(watch|live\/[\w-]+)$/],
+  [/^youtu\.be$/, /^\/[\w-]+/],
+  [/(^|\.)vimeo\.com$/, /^\/([\w/]+\/)?\d+/],
+  [/(^|\.)dailymotion\.com$/, /^\/video\/\w+/],
+  [/^clips\.twitch\.tv$/, /^\/[\w-]+/],
+  [/(^|\.)(twitter|x)\.com$/, /^\/\w+\/status\/\d+/],
+  [/(^|\.)threads\.(net|com)$/, /^\/@[\w.]+\/post\/[\w-]+/],
+  [/(^|\.)pinterest\.[a-z.]+$/, /^\/pin\/[\w-]+/],
+  [/^pin\.it$/, /^\/\w+/],
+  [/(^|\.)reddit\.com$/, /^\/r\/\w+\/(comments|s)\/\w+/],
+  [/(^|\.)facebook\.com$/, /^\/(watch\b|[\w.]+\/videos\/)/],
+  [/^fb\.watch$/, /^\/[\w-]+/],
+];
+
+const matches = (list: [host: RegExp, path: RegExp][], url: URL): boolean =>
+  list.some(([host, path]) => host.test(url.hostname) && path.test(url.pathname));
+
 export function isPost(url: URL): boolean {
-  return POSTS.some(([host, path]) => host.test(url.hostname) && path.test(url.pathname));
+  return matches(POSTS, url);
+}
+
+/** Links whose video or pictures the app gets without being asked. */
+export function isVideoPage(url: URL): boolean {
+  return isPost(url) || matches(VIDEO_PAGES, url);
+}
+
+/** Where sites send a visitor without an account, or one who has not agreed to cookies. It is not
+ * the page that was asked for. */
+export function isGate(asked: URL, answered: URL): boolean {
+  if (isVideoPage(asked)) return !isVideoPage(answered);
+  return (
+    /^(consent|accounts?|login)\./.test(answered.hostname) && asked.hostname !== answered.hostname
+  );
 }
 
 /** Every address in a text that holds nothing but addresses, one or many; otherwise none, because

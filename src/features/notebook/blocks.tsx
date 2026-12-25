@@ -23,6 +23,7 @@ const t = en.notebook.blocks;
 export interface PageActions {
   chooseFiles: () => void;
   chooseFromLibrary: () => void;
+  writeByHand: () => void;
 }
 
 export interface Block {
@@ -111,8 +112,11 @@ export const BLOCKS: Block[] = [
     id: 'drawing',
     label: t.drawing,
     icon: PenLine,
-    onBar: true,
-    run: (chain) => chain.insertContent([{ type: 'drawing' }, { type: 'paragraph' }]),
+    onBar: false, // it has a button of its own
+    run: (chain, actions) => {
+      actions.writeByHand();
+      return chain;
+    },
   },
   {
     id: 'quote',

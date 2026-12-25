@@ -1,4 +1,11 @@
-import type { DbRow, DownloadedFile, JDownloaderBackend, Platform } from '@/platform/types';
+import type {
+  DbRow,
+  DownloadedFile,
+  JdStatus,
+  JDownloaderBackend,
+  LinkMeta,
+  Platform,
+} from '@/platform/types';
 import type { Item } from '@/state/types';
 import { useHistoryStore } from '@/commands/history';
 import { createReplaceLinkCommand } from '@/commands/replaceLinkCommand';
@@ -9,11 +16,13 @@ import {
   placeBatch,
 } from '@/features/import/importItems';
 import { detectMediaKind } from '@/lib/fileKinds';
-import { isPost, leadsToFile } from '@/lib/linkKinds';
+import { formatBytes } from '@/lib/formatBytes';
+import { isTypingTarget } from '@/lib/isTypingTarget';
+import { isPost, isVideoPage, leadsToFile } from '@/lib/linkKinds';
 import { logger } from '@/lib/logger';
 import { parseHttpUrl } from '@/lib/urlDetect';
 import { useBoardStore } from '@/state/boardStore';
-import { useDownloadStore } from '@/state/downloadStore';
+import { useDownloadStore, type DownloadProblem } from '@/state/downloadStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useQuickAddStore } from '@/state/quickAddStore';
 import { useSettingsStore } from '@/state/settingsStore';
@@ -25,41 +34,81 @@ import { en } from '@/i18n/en';
  * a page goes to JDownloader. Meanwhile the link is on the map as usual, and the files take its
  * place when they are there. If it doesn't work out, the link simply stays. */
 
-/** `reason` is an `AppError` code, or one of ours. */
+type Reason = 'nothing' | 'offline' | 'stalled' | 'large' | 'cancelled';
+/** `reason` is one of ours; the others are the codes of an `AppError`. */
 class DownloadError extends Error {
-  readonly reason: 'nothing' | 'stalled' | 'cancelled';
-  constructor(reason: 'nothing' | 'stalled' | 'cancelled') {
+  readonly reason: Reason;
+  /** JDownloader's own words. */
+  readonly note?: string;
+  constructor(reason: Reason, note?: string | null) {
     super(reason);
     this.reason = reason;
+    this.note = note ?? undefined;
   }
 }
 
 const POLL_MS = 3000;
-/** JDownloader found files but keeps them waiting: tell it to start. */
+/** Nothing yet, or JDownloader keeps what it found waiting. */
 const NUDGE_AFTER = 4;
 /** Nothing found, or found and not to be had. */
 const NOTHING_AFTER = 20;
 /** Ten minutes without a byte. Sites make you wait, and JDownloader has a queue of its own. */
 const STALLED_AFTER = 200;
 const LOST_AFTER = 5;
+const TYPING_UP_TO = 120_000;
+/** Files the app downloads itself. JDownloader gets every link at once and has its own queue, so
+ * one slow site never holds up the others. */
 const AT_ONCE = 3;
+/** Without being asked, nothing larger than this. */
+export const MOST_BY_ITSELF = 500 * 1024 * 1024;
 
 const waiting: (() => void)[] = [];
 let running = 0;
 
-async function takeTurn(): Promise<void> {
+async function inTurn<T>(work: () => Promise<T>): Promise<T> {
   if (running >= AT_ONCE) await new Promise<void>((go) => waiting.push(go));
   running++;
-}
-
-function endTurn(): void {
-  running--;
-  waiting.shift()?.();
+  try {
+    return await work();
+  } finally {
+    running--;
+    waiting.shift()?.();
+  }
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 const isWanted = (id: string): boolean => useDownloadStore.getState().downloads.has(id);
+
+/** How far a job is, at the next round: one question to JDownloader answers for all jobs. */
+interface Round {
+  jobs: Set<string>;
+  answer: Promise<Record<string, JdStatus>>;
+}
+const rounds = new WeakMap<JDownloaderBackend, Round>();
+
+export async function statusNextRound(
+  jd: JDownloaderBackend,
+  job: string,
+  wait = sleep,
+): Promise<JdStatus> {
+  let round = rounds.get(jd);
+  if (!round) {
+    const jobs = new Set<string>();
+    const answer = wait(POLL_MS).then(() => {
+      rounds.delete(jd);
+      return jd.statuses([...jobs]);
+    });
+    rounds.set(jd, (round = { jobs, answer }));
+  }
+  round.jobs.add(job);
+  return (await round.answer)[job];
+}
+
+export interface FromPage {
+  files: DownloadedFile[];
+  caption: string | null;
+}
 
 /** Hands a page to JDownloader and waits for its files. After a restart it finds the job again by
  * its name instead of starting over. */
@@ -68,38 +117,58 @@ export async function filesFromPage(
   job: string,
   url: string,
   onProgress: (progress: number | null) => void,
-  wait = sleep,
-): Promise<DownloadedFile[]> {
-  let waited = 0; // polls in the same state
+  { most = Infinity, wait = sleep }: { most?: number; wait?: typeof sleep } = {},
+): Promise<FromPage> {
+  let waited = 0; // rounds in the same state
   let lost = 0;
   let last = '';
+  let caption: string | null = null;
   try {
-    if ((await jd.status(job)).phase === 'empty') await jd.add(job, url);
+    const before = (await jd.statuses([job]))[job];
+    if (before.phase === 'empty' || before.phase === 'searching') await jd.add(job, url);
     for (;;) {
-      await wait(POLL_MS);
-      if (!isWanted(job)) throw new DownloadError('cancelled');
       let status;
       try {
-        status = await jd.status(job);
+        status = await statusNextRound(jd, job, wait);
         lost = 0;
       } catch (err) {
+        if (!isWanted(job)) throw new DownloadError('cancelled');
         if (++lost >= LOST_AFTER) throw err;
         continue;
       }
-      const { phase, loaded, total } = status;
-      if (phase === 'finished') return await jd.collect(job);
+      if (!isWanted(job)) throw new DownloadError('cancelled');
+      const { phase, loaded, total, collecting, note } = status;
+      caption = status.caption ?? caption;
       const now = `${phase} ${loaded}`;
       waited = now === last ? waited + 1 : 0;
       last = now;
+      // While it reads other pages, more files of this one could still come, but not for long.
+      if (phase === 'finished' && (!collecting || waited >= 2))
+        return { files: await jd.collect(job), caption };
+      if (total > most) throw new DownloadError('large', formatBytes(total));
       onProgress(phase === 'downloading' && total > 0 ? loaded / total : null);
-      if (phase === 'found' && waited === NUDGE_AFTER) await jd.start(job);
+      if (phase === 'offline' && waited >= 2) throw new DownloadError('offline', note);
+      if (waited === NUDGE_AFTER) {
+        if (phase === 'found') await jd.start(job);
+        if (phase === 'empty' || phase === 'searching') await jd.adopt(job, url);
+      }
       if ((phase === 'found' || phase === 'empty') && waited >= NOTHING_AFTER)
-        throw new DownloadError('nothing');
-      if (waited >= STALLED_AFTER) throw new DownloadError('stalled');
+        throw new DownloadError('nothing', note);
+      if (waited >= STALLED_AFTER) throw new DownloadError('stalled', note);
     }
   } finally {
     await jd.forget(job).catch((err: unknown) => logger.warn('Clearing a download failed', err));
   }
+}
+
+/** The picture that the author chose for the post says more than some moment of the video. A site's
+ * own logo, which every link to it has, says nothing. */
+function ownPicture(link: Item): string | null {
+  const picture = link.linkMeta?.imageUrl;
+  if (!link.coverPath || !picture) return null;
+  for (const other of useLibraryStore.getState().items.values())
+    if (other.id !== link.id && other.linkMeta?.imageUrl === picture) return null;
+  return link.coverPath;
 }
 
 /** Puts the files where the link is, and the link in the Trash. */
@@ -124,6 +193,7 @@ async function land(platform: Platform, link: Item, files: DownloadedFile[]): Pr
   ).filter((p) => p.x !== x || p.y !== y); // the link itself makes way
   const rects = placeBatch({ x: x + w / 2, y: y + h / 2 }, fresh.length, occupied);
 
+  const only = fresh.length === 1 ? ownPicture(link) : null;
   const ids: string[] = [];
   for (const [i, file] of fresh.entries()) {
     ids.push(
@@ -137,21 +207,40 @@ async function land(platform: Platform, link: Item, files: DownloadedFile[]): Pr
           hash: file.hash,
           size: file.size,
           mime: file.mime,
+          createdAt: link.createdAt,
+          coverPath: file.kind === 'video' ? only : null,
         },
       ),
     );
   }
   // Read again: the owner may have written a note or added tags meanwhile.
-  const now = useLibraryStore.getState().items.get(link.id) ?? link;
+  const latest = useLibraryStore.getState().items.get(link.id);
+  const now = latest ? { ...latest, linkMeta: link.linkMeta } : link;
   await useHistoryStore.getState().execute(createReplaceLinkCommand(platform, now, ids, boardId));
   return ids.length;
 }
 
-/** Remembered with the link, so a download goes on after a restart. */
-async function mark(platform: Platform, id: string, files?: 'wanted' | 'failed'): Promise<void> {
+type FilesMeta = Pick<LinkMeta, 'files' | 'filesProblem' | 'filesAnySize'>;
+
+/** Remembered with the link, so a download goes on after a restart, and every device knows. */
+async function mark(platform: Platform, id: string, files: FilesMeta = {}): Promise<void> {
   const item = useLibraryStore.getState().items.get(id);
-  if (!item?.linkMeta || item.linkMeta.files === files) return;
-  const linkMeta = { ...item.linkMeta, files };
+  if (!item) return;
+  const {
+    files: _,
+    filesProblem: __,
+    filesAnySize: ___,
+    ...rest
+  } = item.linkMeta ?? {
+    finalUrl: item.url ?? '',
+    title: null,
+    description: null,
+    siteName: null,
+    imageUrl: null,
+    faviconUrl: null,
+  };
+  const linkMeta: LinkMeta = { ...rest, ...files };
+  if (JSON.stringify(linkMeta) === JSON.stringify(item.linkMeta)) return;
   useLibraryStore.getState().upsertItem({ ...item, linkMeta });
   await platform.db.execute('UPDATE items SET link_meta = ? WHERE id = ?', [
     JSON.stringify(linkMeta),
@@ -159,63 +248,101 @@ async function mark(platform: Platform, id: string, files?: 'wanted' | 'failed')
   ]);
 }
 
-function codeOf(err: unknown): string {
-  if (err instanceof DownloadError) return err.reason;
-  if (typeof err === 'object' && err !== null && 'code' in err) return String(err.code);
-  return 'unknown';
+function problemOf(err: unknown): DownloadProblem {
+  if (err instanceof DownloadError) return { code: err.reason, note: err.note };
+  if (typeof err === 'object' && err !== null && 'code' in err) return { code: String(err.code) };
+  return { code: 'unknown' };
 }
 
 const REASONS: Record<string, string> = {
   nothing: en.downloads.nothing,
+  offline: en.downloads.offline,
+  stalled: en.downloads.stalled,
   jd_unreachable: en.downloads.noAnswer,
   jd_offline: en.downloads.notRunning,
   jd_sign_in: en.downloads.signInAgain,
   too_large: en.downloads.tooLarge,
 };
 
-function announceFailure(platform: Platform, id: string, host: string, code: string): void {
-  const why = REASONS[code];
-  useToastStore.getState().show(`${en.downloads.failed(host)}${why ? ` ${why}` : ''}`, {
-    actionLabel: code === 'jd_sign_in' ? en.downloads.openSettings : en.link.tryAgain,
-    onAction: () =>
-      code === 'jd_sign_in'
-        ? useUiStore.getState().openSettingsAt('contentNetwork')
-        : void getFiles(platform, id),
-    duration: 10000,
-  });
+/** In plain words, with what JDownloader itself said. */
+export function reasonFor({ code, note }: DownloadProblem): string {
+  if (code === 'large') return en.downloads.large(note ?? '');
+  const why = REASONS[code] ?? en.downloads.unknown;
+  return note ? `${why} ${en.downloads.said(note)}` : why;
 }
 
-/** How the files of this link can be had now, if at all. */
-export function wayToFiles(platform: Platform, item: Item): 'direct' | 'page' | null {
+/** How the files of this link can be had, if at all: downloaded by the app, through JDownloader, by
+ * the PC when this is a phone, or through JDownloader once it is set up. */
+export function wayToFiles(
+  platform: Platform,
+  item: Item,
+): 'direct' | 'page' | 'pc' | 'set-up' | null {
   const url = item.kind === 'link' && item.url ? parseHttpUrl(item.url) : null;
-  if (!url || useSettingsStore.getState().offlineMode) return null;
+  if (!url) return null;
+  if (platform.kind === 'web') return 'pc';
+  if (useSettingsStore.getState().offlineMode) return null;
   if (leadsToFile(url)) return platform.net.downloadFile ? 'direct' : null;
-  return platform.net.jd && useUiStore.getState().jdownloader ? 'page' : null;
+  if (!platform.net.jd) return null;
+  return useUiStore.getState().jdownloader ? 'page' : 'set-up';
 }
 
-export async function getFiles(platform: Platform, id: string): Promise<void> {
+/** Nothing is swapped under the owner's hands, unless they left the cursor somewhere. */
+async function untilDoneTyping(id: string): Promise<void> {
+  const typing = (): boolean => {
+    const field = document.activeElement;
+    return (
+      document.hasFocus() && isTypingTarget(field) && !!field?.closest(`[data-item-id="${id}"]`)
+    );
+  };
+  for (let waited = 0; typing() && waited < TYPING_UP_TO; waited += 500) await sleep(500);
+}
+
+const hostOf = (url: string): string => new URL(url).hostname.replace(/^www\./, '');
+
+/** `byItself`: nobody asked for this one, so a very large video waits for a yes. */
+export async function getFiles(
+  platform: Platform,
+  id: string,
+  { byItself = false } = {},
+): Promise<void> {
   const link = useLibraryStore.getState().items.get(id);
   const way = link && wayToFiles(platform, link);
   if (!link?.url || !way || isWanted(id)) return;
-  const { set, remove } = useDownloadStore.getState();
-  const host = new URL(link.url).hostname.replace(/^www\./, '');
+  if (way === 'set-up') {
+    // Settings are in the full app.
+    const { open, setOpen } = useQuickAddStore.getState();
+    if (open) {
+      setOpen(false);
+      await platform.window.setQuick?.(false);
+    }
+    return useUiStore.getState().openSettingsAt('contentNetwork');
+  }
+  const wanted: FilesMeta = { files: 'wanted', filesAnySize: !byItself || undefined };
+  // The PC sees it with the next sync.
+  if (way === 'pc') return mark(platform, id, wanted);
+  const { url } = link;
+  const { set, remove, fail } = useDownloadStore.getState();
+  const host = hostOf(url);
   const progress = (value: number | null): void => {
     if (isWanted(id)) set(id, { host, progress: value });
   };
-  set(id, { host, progress: null });
-  await mark(platform, id, 'wanted');
-  await takeTurn();
-  try {
+  const direct = async (): Promise<FromPage> => {
     if (!isWanted(id)) throw new DownloadError('cancelled');
-    const files =
+    const file = await platform.net.downloadFile!(id, url, (p) =>
+      progress(p.total > 0 ? p.loaded / p.total : null),
+    );
+    return { files: [file], caption: null };
+  };
+  set(id, { host, progress: null });
+  await mark(platform, id, wanted);
+  try {
+    const { files, caption } =
       way === 'direct'
-        ? [
-            await platform.net.downloadFile!(id, link.url, (p) =>
-              progress(p.total > 0 ? p.loaded / p.total : null),
-            ),
-          ]
-        : await filesFromPage(platform.net.jd!, id, link.url, progress);
-    while (useQuickAddStore.getState().editing === id) await sleep(500);
+        ? await inTurn(direct)
+        : await filesFromPage(platform.net.jd!, id, url, progress, {
+            most: byItself ? MOST_BY_ITSELF : Infinity,
+          });
+    await untilDoneTyping(id);
     const current = useLibraryStore.getState().items.get(id);
     if (!isWanted(id) || !current || current.deletedAt) {
       const unused = files.filter((f) => !f.duplicateOf).map((f) => f.relPath);
@@ -223,38 +350,57 @@ export async function getFiles(platform: Platform, id: string): Promise<void> {
       throw new DownloadError('cancelled');
     }
     if (files.length === 0) throw new DownloadError('nothing');
-    const landed = await land(platform, current, files);
-    if (landed === 0) await mark(platform, id);
-    useToastStore
-      .getState()
-      .show(landed > 0 ? en.downloads.done(landed, host) : en.toasts.alreadyInLibrary);
+    const landed = await land(platform, withCaption(current, caption), files);
+    if (landed === 0) {
+      await mark(platform, id);
+      useToastStore.getState().show(en.toasts.alreadyInLibrary);
+    }
   } catch (err) {
-    const code = codeOf(err);
-    await mark(platform, id, code === 'cancelled' ? undefined : 'failed');
-    if (code !== 'cancelled') {
-      logger.warn(`Getting the files of a link failed (${code})`, err);
-      announceFailure(platform, id, host, code);
+    const problem = problemOf(err);
+    if (problem.code === 'cancelled') await mark(platform, id);
+    else {
+      await mark(platform, id, { files: 'failed', filesProblem: problem });
+      logger.warn(`Getting the files of a link failed (${problem.code})`, err);
+      const page = parseHttpUrl(url);
+      // Many pages just have no video: that shows on the link itself, without a message.
+      const isExpected = byItself && problem.code === 'nothing' && page && !isPost(page);
+      if (!isExpected) fail(id, problem);
     }
   } finally {
     remove(id);
-    endTurn();
   }
 }
 
-export function cancelDownloads(): void {
-  const { downloads, remove } = useDownloadStore.getState();
-  for (const id of downloads.keys()) remove(id);
+/** The author's words are often left out of what a page tells visitors. */
+function withCaption(link: Item, caption: string | null): Item {
+  if (!caption || !link.linkMeta || (link.linkMeta.description?.length ?? 0) >= caption.length)
+    return link;
+  return { ...link, linkMeta: { ...link.linkMeta, description: caption } };
 }
 
-/** For a link that was just added: a file or a post is fetched by itself. */
+export function getAllFiles(platform: Platform, ids: string[]): void {
+  for (const id of ids) void getFiles(platform, id);
+}
+
+/** On a phone: the PC then leaves it a link. */
+export function cancelDownload(platform: Platform, id: string): void {
+  if (platform.kind === 'web') void mark(platform, id);
+  else useDownloadStore.getState().remove(id);
+}
+
+/** For a link that was just added: what looks like a video or a post is fetched by itself, and the
+ * others are offered. */
 export async function getFilesOfNewLink(platform: Platform, id: string): Promise<void> {
   const item = useLibraryStore.getState().items.get(id);
   const url = item?.url ? parseHttpUrl(item.url) : null;
-  if (!item || !url || item.deletedAt || !(leadsToFile(url) || isPost(url))) return;
-  if (wayToFiles(platform, item)) return getFiles(platform, id);
+  if (!item || !url || item.deletedAt) return;
+  const way = wayToFiles(platform, item);
+  const asked = item.linkMeta?.files === 'wanted'; // on a phone
+  if (way === 'direct' || (way === 'page' && (asked || isVideoPage(url))))
+    return getFiles(platform, id, { byItself: !asked });
+  if (way === 'page') return useDownloadStore.getState().offer([id]);
   const { jdHintShown, openSettingsAt } = useUiStore.getState();
-  if (!isPost(url) || !platform.net.jd || jdHintShown || useSettingsStore.getState().offlineMode)
-    return;
+  if (way !== 'set-up' || !isPost(url) || jdHintShown) return;
   useUiStore.setState({ jdHintShown: true });
   useToastStore.getState().show(en.downloads.hint, {
     actionLabel: en.downloads.setUp,
@@ -263,11 +409,47 @@ export async function getFilesOfNewLink(platform: Platform, id: string): Promise
   });
 }
 
-/** Downloads that were going on when the app closed. */
+/** Downloads that were going on when the app closed, and what was asked for on a phone. */
 export async function resumeDownloads(platform: Platform): Promise<void> {
+  if (platform.kind === 'web') return;
   const rows = await platform.db.select<DbRow>(
-    `SELECT id FROM items WHERE kind = 'link' AND deleted_at IS NULL
+    `SELECT id, json_extract(link_meta, '$.filesAnySize') AS any_size FROM items
+     WHERE kind = 'link' AND deleted_at IS NULL AND status <> 'pending'
        AND json_extract(link_meta, '$.files') = 'wanted'`,
   );
-  await Promise.all(rows.map((row) => getFiles(platform, row.id as string)));
+  const ready = rows.filter((row) => {
+    const item = useLibraryStore.getState().items.get(row.id as string);
+    const way = item && wayToFiles(platform, item);
+    return way === 'direct' || way === 'page';
+  });
+  await Promise.all(
+    ready.map((row) => getFiles(platform, row.id as string, { byItself: !row.any_size })),
+  );
+}
+
+/** Links to videos and posts that are still links and not being converted. */
+export function stillLinks(platform: Platform, items: Iterable<Item>): string[] {
+  const { downloads } = useDownloadStore.getState();
+  return [...items]
+    .filter((item) => {
+      const url = item.url ? parseHttpUrl(item.url) : null;
+      return (
+        !item.deletedAt &&
+        !!url &&
+        isVideoPage(url) &&
+        !downloads.has(item.id) &&
+        item.linkMeta?.files !== 'wanted' &&
+        wayToFiles(platform, item) === 'page'
+      );
+    })
+    .map((item) => item.id);
+}
+
+/** Links from before JDownloader was there, or that nobody tried: offered once on this computer. */
+export function offerOldLinks(platform: Platform): void {
+  const { jdownloader, jdOldOffered } = useUiStore.getState();
+  if (!jdownloader || jdOldOffered) return;
+  useUiStore.setState({ jdOldOffered: true });
+  const { items } = useLibraryStore.getState();
+  useDownloadStore.getState().offer(stillLinks(platform, items.values()));
 }

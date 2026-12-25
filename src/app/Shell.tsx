@@ -4,7 +4,7 @@ import {
   Search,
   Star,
   Shuffle,
-  ListVideo,
+  LayoutTemplate,
   NotebookPen,
   Waypoints,
   MousePointer2,
@@ -74,6 +74,7 @@ import { useConnectionsBinding } from '@/canvas/useConnectionsBinding';
 import { useManualConnectionsBinding } from '@/canvas/useManualConnectionsBinding';
 import { ConnectionTooltip } from '@/features/connections/ConnectionTooltip';
 import { ConnectionsPopover } from '@/features/connections/ConnectionsPopover';
+import { ThumbnailDialog } from '@/features/details/ThumbnailDialog';
 import { ConnectionLabelDialog } from '@/features/connections/ConnectionLabelDialog';
 import { useConnectionsUiStore } from '@/state/connectionsUiStore';
 import { useSearchStore, isFilterActive } from '@/state/searchStore';
@@ -262,7 +263,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
           onClick={() => usePlaygroundUiStore.getState().openNotebook()}
         />
         <IconButton
-          icon={<ListVideo size={20} strokeWidth={1.75} />}
+          icon={<LayoutTemplate size={20} strokeWidth={1.75} />}
           label={en.series.open}
           tooltipPlacement="bottom"
           onClick={() => usePlaygroundUiStore.getState().openSeries()}
@@ -514,8 +515,8 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
       )}
 
       {dragOver && <DropOverlay />}
-      <div className="ds-progress-cards">
-        <DownloadsCard />
+      <div className="ds-progress-cards" data-beside={panelOpen || undefined}>
+        <DownloadsCard platform={platform} />
         <ImportProgressCard />
       </div>
       <AlignBar engine={engine} platform={platform} />
@@ -543,6 +544,7 @@ export function Shell({ platform, library, libraryBoardId, benchCount }: ShellPr
       <ShortcutListOverlay />
       <ConnectionTooltip engine={engine} />
       <ConnectionLabelDialog platform={platform} />
+      <ThumbnailDialog platform={platform} />
       {engine && <ExportDialog platform={platform} engine={engine} />}
     </div>
   );

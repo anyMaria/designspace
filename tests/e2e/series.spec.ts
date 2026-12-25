@@ -18,11 +18,11 @@ test('a series takes files and links as its parts, and is one stack on the map',
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Series', exact: true }).click();
+  await page.getByRole('button', { name: 'Templates', exact: true }).click();
   const series = page.getByRole('region', { name: 'Series' });
-  await series.getByRole('button', { name: 'New series' }).click();
+  const tutorial = series.getByRole('listitem', { name: 'Tutorial course' });
+  await tutorial.getByRole('button', { name: 'Start a series' }).click();
   await series.getByLabel('Name of the series').fill('Hand poses');
-  await series.getByRole('radio', { name: /Tutorial course/ }).check();
   await series.getByRole('button', { name: 'Create' }).click();
 
   await series.locator('input[type=file]').setInputFiles(FILES);
@@ -37,7 +37,7 @@ test('a series takes files and links as its parts, and is one stack on the map',
   await expect(parts).toHaveCount(2);
   await expect(parts.nth(0).locator('.ds-part__item')).toHaveCount(2);
 
-  await series.getByRole('button', { name: 'All series' }).click();
+  await series.getByRole('button', { name: 'Templates and series' }).click();
   await expect(series.getByText('1 of 2 done')).toBeVisible();
   // It fits a phone.
   await page.setViewportSize({ width: 375, height: 700 });
@@ -62,4 +62,33 @@ test('a series takes files and links as its parts, and is one stack on the map',
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(series.getByRole('button', { name: /Hand poses/ })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('an item gets its series, its notebook and what the template asks in its own properties', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.locator('input[type=file]').first().setInputFiles(FILES[0]);
+  await expect(page.getByText('Added 1 item')).toBeVisible();
+  await page.getByRole('tab', { name: 'List' }).click();
+  await page.locator('button.ds-list-tile').click();
+  const panel = page.locator('[data-item-id]');
+
+  await panel.getByRole('combobox', { name: 'Series' }).fill('Brand colours');
+  await page.keyboard.press('Enter');
+  await panel.getByRole('button', { name: 'Style study' }).click();
+  await expect(panel.getByText('Study 1 of Brand colours')).toBeVisible();
+  await panel.getByLabel('What works').fill('The red');
+  await panel.getByLabel('Layout').click();
+
+  await panel.getByRole('combobox', { name: 'Notebook' }).fill('Branding research');
+  await page.keyboard.press('Enter');
+  await expect(panel.getByText('Branding research › Collected')).toBeVisible();
+
+  await panel.getByRole('button', { name: 'Study 1 of Brand colours' }).click();
+  const series = page.getByRole('region', { name: 'Series' });
+  await expect(series.getByLabel('What works')).toHaveValue('The red');
+  await series.getByRole('button', { name: 'Close' }).click();
+  await panel.getByText('Branding research › Collected').click();
+  await expect(page.locator('.ds-page-item img')).toBeVisible();
 });

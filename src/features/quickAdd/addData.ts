@@ -20,8 +20,24 @@ import { en } from '@/i18n/en';
 export async function setQuickAdd(platform: Platform, open: boolean): Promise<void> {
   // The window first when it grows, so the full app never shows squeezed; its answer
   // (`onQuickChange`) opens or closes the screen on the PC.
-  if (platform.window.setQuick) await platform.window.setQuick(open);
-  else useQuickAddStore.getState().setOpen(open);
+  const { wide, setOpen } = useQuickAddStore.getState();
+  if (platform.window.setQuick && !(wide && !open)) await platform.window.setQuick(open);
+  else setOpen(open);
+}
+
+/** From the small window to the whole app, still adding, and back. */
+export async function setQuickWide(platform: Platform, wide: boolean): Promise<void> {
+  useQuickAddStore.getState().setWide(wide); // first: the window's answer must not close Quick add
+  await platform.window.setQuick?.(!wide);
+}
+
+/** What the window did, also after the keyboard shortcut. */
+export function onQuickWindow(small: boolean): void {
+  const { wide, setOpen, setWide } = useQuickAddStore.getState();
+  if (small) {
+    setWide(false);
+    setOpen(true);
+  } else if (!wide) setOpen(false);
 }
 
 /** The links the open space doesn't have yet, and the items of the ones it has. Copying the same

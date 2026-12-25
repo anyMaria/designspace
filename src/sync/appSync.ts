@@ -1,6 +1,7 @@
 import type { DbRow, Platform } from '@/platform/types';
 import type { ItemKind } from '@/state/types';
 import { rowToFontFile } from '@/db/rowMapping';
+import { resumeDownloads } from '@/features/downloads/getFiles';
 import { enrichNewLink } from '@/features/import/importLink';
 import { createRow, planBatchPlacements } from '@/features/import/importItems';
 import { thumbArrived } from '@/lib/thumbs';
@@ -95,6 +96,7 @@ async function onMerged(platform: Platform, changed: Changed, copies: number): P
     [JSON.stringify(items)],
   );
   for (const link of links) void enrichNewLink(platform, String(link.id), String(link.url));
+  void resumeDownloads(platform);
 }
 
 const START_OVER = 'designspace.sync.startOver';

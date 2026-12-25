@@ -1,5 +1,5 @@
 import type { DbRow, ImportResult, Platform } from '@/platform/types';
-import { IMAGE_EXTENSIONS } from '@/lib/fileKinds';
+import { extensionOf, IMAGE_EXTENSIONS } from '@/lib/fileKinds';
 import { useHistoryStore } from '@/commands/history';
 import { createSetLinkCoverCommand } from '@/commands/linkCoverCommands';
 import { useLibraryStore } from '@/state/libraryStore';
@@ -70,6 +70,23 @@ function pickFileInBrowser(): Promise<File | null> {
     input.oncancel = () => resolve(null);
     input.click();
   });
+}
+
+/** A picture from this device, without adding it to the library. */
+export async function askForPicture(platform: Platform): Promise<Blob | null> {
+  if (platform.kind !== 'tauri') return pickFileInBrowser();
+  const [path] = await platform.dialogs.openFiles([
+    { name: en.addMenu.filterImages, extensions: IMAGE_EXTENSIONS },
+  ]);
+  if (!path) return null;
+  const type = `image/${extensionOf(path).replace('jpg', 'jpeg')}`;
+  return new Blob([await platform.media.readImage(path)], { type });
+}
+
+export async function copiedPicture(platform: Platform): Promise<Blob | null> {
+  const bytes = await platform.clipboard.readImage();
+  if (!bytes) useToastStore.getState().show(en.colorStudio.nothingToPaste);
+  return bytes ? new Blob([bytes.slice()], { type: 'image/png' }) : null;
 }
 
 export async function pasteLinkPicture(platform: Platform, itemId: string): Promise<void> {

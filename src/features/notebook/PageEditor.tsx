@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Editor } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
-import { Bold, Italic, Redo2, Undo2 } from 'lucide-react';
+import { Bold, Italic, PenLine, Redo2, Undo2 } from 'lucide-react';
 import type { Platform } from '@/platform/types';
+import { useEscape } from '@/app/useEscape';
 import { IconButton } from '@/design/components';
+import { InkTools } from '@/features/ink/InkControls';
+import { isTypingTarget } from '@/lib/isTypingTarget';
 import { emptyNoteBody } from '@/lib/noteText';
+import { useInkUiStore } from '@/state/inkUiStore';
 import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
 import type { Item } from '@/state/types';
 import { en } from '@/i18n/en';
@@ -13,10 +18,17 @@ import { LibraryPicker } from './LibraryPicker';
 import { openItem } from './openItem';
 import { createMenuHost, editorExtensions, insertItems, type TypingMenu } from './editorSetup';
 import { MentionedIn } from './PageChips';
+import { attachPageInk } from './pageInk';
 import { TypingMenuList } from './TypingMenuList';
 import { usePageDraft } from './usePageDraft';
 
 const t = en.notebook;
+
+/** At once: `commands.focus` waits for a frame, and the first letters would be lost. */
+function typeAtEnd(editor: Editor): void {
+  editor.commands.setTextSelection(editor.state.doc.content.size);
+  editor.view.focus();
+}
 
 /** One page: its title, the buttons, and the writing. */
 export function PageEditor({
@@ -34,6 +46,8 @@ export function PageEditor({
   const [menu, setMenu] = useState<TypingMenu | null>(null);
   const [picking, setPicking] = useState(false);
   const files = useRef<HTMLInputElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const ink = useRef<HTMLCanvasElement>(null);
   const notebookId = page.notebookId ?? '';
 
   // The editor is made once for a page; what it calls must not depend on a later render.
@@ -84,7 +98,31 @@ export function PageEditor({
     insertItems(editor, choosingFor, { from: end, to: end });
   }, [editor]);
 
+  // Writing by hand goes anywhere on the page.
+  const { pageTool, hasPen } = useInkUiStore();
+  const { setPageTool } = useInkUiStore.getState();
+  useEffect(
+    () =>
+      scroll.current && ink.current
+        ? attachPageInk(scroll.current, ink.current, editor)
+        : undefined,
+    [editor],
+  );
+  useEscape(pageTool !== null, () => setPageTool(null));
+
+  // Typing starts at the end of the page when no other place was chosen.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent): void {
+      if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTypingTarget(e.target) || e.target !== document.body) return;
+      typeAtEnd(editor);
+    }
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [editor]);
+
   const actions: PageActions = {
+    writeByHand: () => setPageTool(useInkUiStore.getState().lastTool),
     chooseFiles: () => files.current?.click(),
     chooseFromLibrary: () => setPicking(true),
   };
@@ -100,7 +138,7 @@ export function PageEditor({
   });
 
   return (
-    <div className="ds-page">
+    <div className="ds-page" data-writing={pageTool ? (hasPen ? 'pen' : 'all') : undefined}>
       <div className="ds-place__bar ds-page__bar">
         {head}
         <div
@@ -110,6 +148,12 @@ export function PageEditor({
           onPointerDown={(e) => e.preventDefault()} // writing goes on where it was
           onMouseDown={(e) => e.preventDefault()}
         >
+          <IconButton
+            icon={<PenLine size={18} />}
+            label={t.writeByHand}
+            active={pageTool !== null}
+            onClick={() => (pageTool ? setPageTool(null) : actions.writeByHand())}
+          />
           <IconButton
             icon={<Undo2 size={18} />}
             label={en.series.undo}
@@ -146,7 +190,11 @@ export function PageEditor({
         </div>
         {tools}
       </div>
-      <div className="ds-place__scroll ds-page__scroll">
+      <div
+        ref={scroll}
+        className="ds-place__scroll ds-page__scroll"
+        onClick={(e) => e.target === e.currentTarget && typeAtEnd(editor)}
+      >
         <input
           key={page.title}
           className="ds-page__title font-display"
@@ -167,6 +215,19 @@ export function PageEditor({
         <EditorContent editor={editor} className="ds-page__text" />
         <MentionedIn id={page.id} />
       </div>
+      <canvas ref={ink} className="ds-page__ink" aria-hidden />
+      {pageTool && (
+        <div className="ds-page__write">
+          <InkTools
+            platform={platform}
+            tools={['pen', 'highlighter', 'eraser']}
+            tool={pageTool}
+            onTool={(tool) => tool !== 'lasso' && setPageTool(tool)}
+            onUndo={() => editor.commands.undo()}
+            onDone={() => setPageTool(null)}
+          />
+        </div>
+      )}
       <input
         ref={files}
         type="file"

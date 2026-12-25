@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addPoint, boundsOf, isInside, touches, transformLine, type InkLine } from './ink';
+import { addPoint, boundsOf, isInside, rubOut, touches, transformLine, type InkLine } from './ink';
 
 const line: InkLine = {
   tool: 'pen',
@@ -24,6 +24,24 @@ describe('writing', () => {
     const dot = { ...line, points: [10, 10, 0.5] };
     expect(touches(dot, { x: 12, y: 10 }, 1)).toBe(true);
     expect(touches(dot, { x: 20, y: 10 }, 1)).toBe(false);
+  });
+
+  it('rubs out only what the eraser went over', () => {
+    const long = [0, 0, 0.5, 100, 0, 0.7];
+    // 10 of the eraser and 2 of the line's own round end, on both sides.
+    expect(rubOut(long, 4, { x: 50, y: 0 }, 10)).toEqual([
+      [0, 0, 0.5, 38, 0, 0.58],
+      [62, 0, 0.62, 100, 0, 0.7],
+    ]);
+    expect(rubOut(long, 4, { x: 0, y: 0 }, 10)).toEqual([[12, 0, 0.52, 100, 0, 0.7]]);
+    expect(rubOut(long, 4, { x: 50, y: 0 }, 100)).toEqual([]);
+    expect(rubOut(long, 4, { x: 50, y: 30 }, 10)[0]).toBe(long);
+    expect(rubOut([5, 5, 0.5], 4, { x: 6, y: 5 }, 1)).toEqual([]);
+    // Around a corner: both sides of it stay.
+    expect(rubOut(line.points, 4, { x: 100, y: 0 }, 10)).toEqual([
+      [0, 0, 0.5, 88, 0, 0.5],
+      [100, 12, 0.5, 100, 50, 0.5],
+    ]);
   });
 
   it('chooses what is mostly inside a loop', () => {

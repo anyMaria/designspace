@@ -3,6 +3,7 @@ import { X, ArrowUpDown } from 'lucide-react';
 import type { Platform } from '@/platform/types';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useTermStore } from '@/state/termStore';
+import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
 import { useTriageStore } from '@/state/triageStore';
 import { useHistoryStore } from '@/commands/history';
 import { createSetItemFieldCommand } from '@/commands/itemCommands';
@@ -13,6 +14,9 @@ import {
 } from '@/commands/itemTermCommands';
 import { TermCombobox, IconButton, Toggle, Button, Thumb } from '@/design/components';
 import { FACET_DOT, FACET_NEW_WORD, useTermOptions } from '@/features/details/useTermOptions';
+import { NotebookField } from '@/features/notebook/NotebookField';
+import { SeriesField } from '@/features/series/SeriesField';
+import { isMediaItem } from '@/lib/itemKinds';
 import { en } from '@/i18n/en';
 import { useEscape } from '@/app/useEscape';
 import './triage.css';
@@ -32,6 +36,11 @@ export function TriageView({ platform }: { platform: Platform }) {
 
   const currentId = index < order.length ? order[index] : null;
   const item = useLibraryStore((s) => (currentId ? s.items.get(currentId) : undefined));
+  // A series or a page that is opened from here takes over the screen.
+  const place = usePlaygroundUiStore((s) => s.view);
+  useEffect(() => {
+    if (place) useTriageStore.getState().close();
+  }, [place]);
   const terms = useTermStore((s) => s.terms);
   const itemTermIds =
     useTermStore((s) => (currentId ? s.itemTerms.get(currentId) : undefined)) ?? new Set<string>();
@@ -276,6 +285,14 @@ export function TriageView({ platform }: { platform: Platform }) {
                   newWordLabel={FACET_NEW_WORD.tag}
                 />
               </div>
+            </Field>
+            {isMediaItem(item) && (
+              <Field label={en.series.title}>
+                <SeriesField platform={platform} items={[item]} />
+              </Field>
+            )}
+            <Field label={en.notebook.title}>
+              <NotebookField platform={platform} items={[item]} />
             </Field>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

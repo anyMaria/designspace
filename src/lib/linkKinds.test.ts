@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPost, leadsToFile, linkKey, linksOnly } from './linkKinds';
+import { isGate, isPost, isVideoPage, leadsToFile, linkKey, linksOnly } from './linkKinds';
 
 const url = (text: string): URL => new URL(text);
 
@@ -20,6 +20,34 @@ describe('isPost', () => {
     'https://www.youtube.com/watch?v=abc',
     'https://notinstagram.com/p/DAbc/',
   ])('not %s', (address) => expect(isPost(url(address))).toBe(false));
+});
+
+describe('isVideoPage', () => {
+  it.each([
+    'https://www.instagram.com/share/reel/BAxyz/',
+    'https://www.youtube.com/watch?v=abc',
+    'https://youtu.be/abc?si=1',
+    'https://vimeo.com/12345',
+    'https://x.com/someone/status/123',
+    'https://www.pinterest.co.uk/pin/123/',
+    'https://www.reddit.com/r/design/comments/abc/title/',
+    'https://www.tiktok.com/@a/video/1',
+  ])('%s', (address) => expect(isVideoPage(url(address))).toBe(true));
+
+  it.each([
+    'https://www.youtube.com/@channel',
+    'https://vimeo.com/features',
+    'https://x.com/someone',
+    'https://www.behance.net/gallery/1/brand',
+  ])('not %s', (address) => expect(isVideoPage(url(address))).toBe(false));
+
+  it('sees when a site answers with its own door instead of the page', () => {
+    const watch = url('https://www.youtube.com/watch?v=abc');
+    expect(isGate(watch, url('https://consent.youtube.com/m?continue=x'))).toBe(true);
+    expect(isGate(url('https://youtu.be/abc'), watch)).toBe(false);
+    expect(isGate(url('https://a.com/x'), url('https://login.a.com/'))).toBe(true);
+    expect(isGate(url('https://a.com/x'), url('https://www.a.com/y'))).toBe(false);
+  });
 });
 
 it('knows an address that is a file', () => {

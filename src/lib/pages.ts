@@ -7,6 +7,7 @@ interface JsonNode {
   type?: string;
   attrs?: Record<string, unknown>;
   content?: JsonNode[];
+  text?: string;
 }
 
 const cache = new WeakMap<object, string[]>();
@@ -28,6 +29,58 @@ export function itemsOnPage(body: unknown): string[] {
   const list = [...ids];
   cache.set(body, list);
   return list;
+}
+
+/** Whether something was written by hand on the page. */
+export function hasDrawing(body: unknown): boolean {
+  const { type, attrs, content } = (body ?? {}) as JsonNode;
+  if (type === 'drawing') return Array.isArray(attrs?.strokes) && attrs.strokes.length > 0;
+  return Array.isArray(content) && content.some(hasDrawing);
+}
+
+const isEmptyLine = (node: JsonNode | undefined): boolean =>
+  node?.type === 'paragraph' && !node.content?.length;
+
+/** The page with these items at its end, without the ones that are on it already. */
+export function withItems(body: unknown, ids: string[]): unknown {
+  const doc = body && typeof body === 'object' ? (body as JsonNode) : { type: 'doc' };
+  const there = new Set(
+    (doc.content ?? []).filter((n) => n.type === 'libraryItem').map((n) => n.attrs?.itemId),
+  );
+  const content = [...(doc.content ?? [])];
+  while (isEmptyLine(content.at(-1))) content.pop();
+  const more = ids.filter((id) => !there.has(id));
+  return {
+    ...doc,
+    content: [
+      ...content,
+      ...more.map((itemId) => ({ type: 'libraryItem', attrs: { itemId, size: 'medium' } })),
+      { type: 'paragraph' },
+    ],
+  };
+}
+
+/** The page without these items. Where one was named in a sentence, its name stays as text. */
+export function withoutItems(body: unknown, ids: string[]): unknown {
+  const isGone = (node: JsonNode): boolean => ids.includes(String(node.attrs?.itemId));
+  const clean = (node: JsonNode): JsonNode => {
+    if (!Array.isArray(node.content)) return node;
+    const content = node.content.flatMap((child) => {
+      if (child.type === 'libraryItem' && isGone(child)) return [];
+      if (child.type === 'itemLink' && isGone(child)) {
+        const text = child.attrs?.label;
+        return typeof text === 'string' && text ? [{ type: 'text', text }] : [];
+      }
+      return [clean(child)];
+    });
+    // Everything that holds blocks holds at least one.
+    const holdsBlocks = node.content.some((child) => child.type === 'libraryItem');
+    return {
+      ...node,
+      content: content.length === 0 && holdsBlocks ? [{ type: 'paragraph' }] : content,
+    };
+  };
+  return clean(body as JsonNode);
 }
 
 export function isPage(item: Pick<Item, 'kind' | 'notebookId'>): boolean {

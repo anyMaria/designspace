@@ -43,6 +43,10 @@ export interface LinkMeta {
   noPicture?: boolean;
   /** Its video or pictures: being downloaded (so a restart carries on), or that didn't work. */
   files?: 'wanted' | 'failed';
+  /** Why it didn't work, and what JDownloader said. */
+  filesProblem?: { code: string; note?: string };
+  /** The owner wants it however large it is. */
+  filesAnySize?: boolean;
 }
 
 export interface DownloadProgress {
@@ -56,8 +60,15 @@ export interface DownloadedFile extends ImportResult {
 }
 
 export interface JdStatus extends DownloadProgress {
-  /** `found`: JDownloader read the page but hasn't started. `empty`: nothing there (yet). */
-  phase: 'searching' | 'found' | 'downloading' | 'finished' | 'empty';
+  /** `found`: JDownloader read the page but hasn't started. `offline`: what it found can't be had.
+   * `empty`: nothing there (yet). */
+  phase: 'searching' | 'found' | 'offline' | 'downloading' | 'finished' | 'empty';
+  /** It is still reading pages, of this link or of another. */
+  collecting: boolean;
+  /** What JDownloader itself says, in its own language. */
+  note: string | null;
+  /** What the author wrote with the post, where JDownloader reads it. */
+  caption: string | null;
 }
 
 export interface JdDevice {
@@ -83,7 +94,10 @@ export interface JDownloaderBackend {
   refresh(choose?: string): Promise<JdAccount>;
   signOut(): Promise<void>;
   add(job: string, url: string): Promise<void>;
-  status(job: string): Promise<JdStatus>;
+  /** By job. One question for all of them. */
+  statuses(jobs: string[]): Promise<Record<string, JdStatus>>;
+  /** Takes over a link that JDownloader had already, because it watches the clipboard. */
+  adopt(job: string, url: string): Promise<boolean>;
   /** Starts what JDownloader found but keeps waiting. */
   start(job: string): Promise<void>;
   /** Copies what was downloaded into the library. */
@@ -296,6 +310,8 @@ export interface Platform {
     setKeepRunning?(on: boolean): Promise<void>;
     /** Windows app only: the window becomes small and stays on top (Quick add), or is itself again. */
     setQuick?(on: boolean): Promise<void>;
+    /** Windows app only: the small window goes to the next corner of the screen. */
+    nextQuickCorner?(): Promise<void>;
     /** Windows app only: called when that happened, also through the keyboard shortcut. */
     onQuickChange?(cb: (on: boolean) => void): () => void;
     /** Windows app only: the keys that open Quick add from any program, or `null` for none.

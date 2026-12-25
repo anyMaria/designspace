@@ -13,43 +13,23 @@ import { en } from '@/i18n/en';
 
 const t = en.series;
 
-/** What every part of this series has. What was written in a removed field is kept with the part, so
- * undo brings it back. */
-export function TemplateEditor({
-  platform,
-  series,
-  onRemove,
+/** What every part has: its fields, what a part is called, and whether parts can be ticked off. */
+export function TemplateFields({
+  template,
+  onChange,
 }: {
-  platform: Platform;
-  series: Series;
-  onRemove: () => void;
+  template: SeriesTemplate;
+  onChange: (patch: Partial<SeriesTemplate>) => void;
 }) {
-  const { template } = series;
   const [name, setName] = useState('');
-  function set(patch: Partial<SeriesTemplate>): void {
-    void useHistoryStore
-      .getState()
-      .execute(
-        createRowsCommand(
-          platform,
-          'Change fields',
-          changed('series', series.id, { template: { ...template, ...patch } }),
-        ),
-      );
-  }
+  const set = onChange;
   function add(): void {
     if (!name.trim()) return;
     set({ fields: [...template.fields, { id: newId(), name: name.trim() }] });
     setName('');
   }
-  async function save(): Promise<void> {
-    const own = useSettingsStore.getState().seriesTemplates;
-    await setSeriesTemplates(platform, [...own, { ...template, id: newId(), name: series.name }]);
-    useToastStore.getState().show(t.templateSaved);
-  }
-
   return (
-    <section className="ds-series-new" aria-label={t.fields}>
+    <>
       {template.fields.map((field) => (
         <div key={field.id} className="ds-place__row">
           <input
@@ -108,6 +88,42 @@ export function TemplateEditor({
           label={t.canBeDone}
         />
       </div>
+    </>
+  );
+}
+
+/** The fields of one series. What was written in a removed field is kept with the part, so undo
+ * brings it back. */
+export function TemplateEditor({
+  platform,
+  series,
+  onRemove,
+}: {
+  platform: Platform;
+  series: Series;
+  onRemove: () => void;
+}) {
+  const { template } = series;
+  function set(patch: Partial<SeriesTemplate>): void {
+    void useHistoryStore
+      .getState()
+      .execute(
+        createRowsCommand(
+          platform,
+          'Change fields',
+          changed('series', series.id, { template: { ...template, ...patch } }),
+        ),
+      );
+  }
+  async function save(): Promise<void> {
+    const own = useSettingsStore.getState().seriesTemplates;
+    await setSeriesTemplates(platform, [...own, { ...template, id: newId(), name: series.name }]);
+    useToastStore.getState().show(t.templateSaved);
+  }
+
+  return (
+    <section className="ds-series-new" aria-label={t.fields}>
+      <TemplateFields template={template} onChange={set} />
       <div className="ds-place__row">
         <Button variant="secondary" onClick={() => void save()}>
           {t.saveTemplate}

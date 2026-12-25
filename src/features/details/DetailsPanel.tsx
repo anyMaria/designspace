@@ -7,6 +7,10 @@ import { useFocusStore } from '@/state/focusStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useManualConnectionsStore } from '@/state/manualConnectionsStore';
 import { OriginalSection } from '@/features/sync/OriginalSection';
+import { LinkFiles } from '@/features/downloads/LinkFiles';
+import { useThumbnailStore } from '@/state/thumbnailStore';
+import { SourceLine } from './SourceLine';
+import './thumbnail.css';
 import { LinkPictureSection } from './LinkPictureSection';
 import { InlineDescription } from './InlineDescription';
 import { KindIcon } from '@/lib/kindIcon';
@@ -19,8 +23,8 @@ import {
   createSetItemTypeCommand,
 } from '@/commands/itemTermCommands';
 import { createRemoveConnectionCommand } from '@/commands/connectionCommands';
-import { MentionedIn } from '@/features/notebook/PageChips';
-import { PartField } from '@/features/series/PartField';
+import { NotebookField } from '@/features/notebook/NotebookField';
+import { SeriesField } from '@/features/series/SeriesField';
 import { FontCardSection } from './FontCardSection';
 import { isFontCollection } from '@/lib/fontFamily';
 import { openFromPhoto } from '@/features/colorStudio/openStudio';
@@ -147,6 +151,7 @@ export function DetailsPanel({
 
   return (
     <div
+      data-item-id={item.id}
       style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', overflowY: 'auto' }}
     >
       <div
@@ -191,7 +196,23 @@ export function DetailsPanel({
         onBlur={(e) => setField('title', e.target.value)}
       />
 
-      <PartField item={item} />
+      {!phone && <SourceLine platform={platform} item={item} />}
+      {item.kind === 'link' && <LinkFiles platform={platform} item={item} />}
+
+      {item.kind === 'video' && item.status === 'ok' && (
+        <Field label={en.thumbnail.field}>
+          <div className="ds-thumbnail-field">
+            {!phone && (
+              <span className="ds-thumbnail-field__now">
+                <Thumb platform={platform} item={item} size={128} />
+              </span>
+            )}
+            <Button onClick={() => useThumbnailStore.getState().open(item.id)}>
+              {en.thumbnail.change}
+            </Button>
+          </div>
+        </Field>
+      )}
 
       {item.kind === 'font' && !isFontCollection(item) && (
         <FontCardSection platform={platform} item={item} />
@@ -211,6 +232,12 @@ export function DetailsPanel({
           }
         >
           <InlineDescription key={item.id} platform={platform} itemId={item.id} />
+        </Field>
+      )}
+
+      {isMediaItem(item) && (
+        <Field label={en.series.title}>
+          <SeriesField key={item.id} platform={platform} items={[item]} />
         </Field>
       )}
 
@@ -276,7 +303,9 @@ export function DetailsPanel({
         />
       </Field>
 
-      <MentionedIn id={item.id} />
+      <Field label={en.notebook.title}>
+        <NotebookField platform={platform} items={[item]} />
+      </Field>
 
       {!phone && (
         <Field label={en.connections.myConnections}>

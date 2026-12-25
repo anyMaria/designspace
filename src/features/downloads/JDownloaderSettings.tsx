@@ -1,9 +1,12 @@
 import { useEffect, useState, type SyntheticEvent } from 'react';
-import type { JdAccount, JDownloaderBackend } from '@/platform/types';
+import type { JdAccount, JDownloaderBackend, Platform } from '@/platform/types';
 import { Button } from '@/design/components';
 import { logger } from '@/lib/logger';
+import { useDownloadStore } from '@/state/downloadStore';
+import { useLibraryStore } from '@/state/libraryStore';
 import { useUiStore } from '@/state/uiStore';
 import { en } from '@/i18n/en';
+import { getAllFiles, stillLinks } from './getFiles';
 
 const text = en.downloads;
 
@@ -14,7 +17,15 @@ function problem(err: unknown): string {
 }
 
 /** Settings → Content & network: the owner's MyJDownloader account. */
-export function JDownloaderSettings({ jd }: { jd: JDownloaderBackend }) {
+export function JDownloaderSettings({
+  platform,
+  jd,
+}: {
+  platform: Platform;
+  jd: JDownloaderBackend;
+}) {
+  const items = useLibraryStore((s) => s.items);
+  useDownloadStore((s) => s.downloads); // counts again when one starts or ends
   const [account, setAccount] = useState<JdAccount | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,6 +61,7 @@ export function JDownloaderSettings({ jd }: { jd: JDownloaderBackend }) {
     void run(() => jd.signIn(field('email'), field('password')));
   }
 
+  const left = account ? stillLinks(platform, items.values()) : [];
   return (
     <section className="ds-jd">
       <div>
@@ -80,6 +92,14 @@ export function JDownloaderSettings({ jd }: { jd: JDownloaderBackend }) {
             </label>
           ) : (
             <p role="alert">{text.noDevice}</p>
+          )}
+          {left.length > 0 && (
+            <div className="ds-jd__row">
+              {text.stillLinks(left.length)}
+              <Button onClick={() => getAllFiles(platform, left)}>
+                {text.getMany(left.length)}
+              </Button>
+            </div>
           )}
           <p>{text.needs}</p>
           <p>{text.clipboardTip}</p>

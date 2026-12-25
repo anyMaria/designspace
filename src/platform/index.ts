@@ -3,21 +3,26 @@ import type { Platform } from './types';
 
 /** Picked once at startup — see §4.5. Everything else imports `platform` from here, never the
  * concrete Tauri/Browser classes, so features stay platform-agnostic. */
-let instance: Platform | null = null;
+let instance: Promise<Platform> | null = null;
 
-export async function getPlatform(): Promise<Platform> {
-  if (instance) return instance;
+/** Always the same one, also when it is asked for twice before it is there. */
+export function getPlatform(): Promise<Platform> {
+  return (instance ??= makePlatform());
+}
+
+async function makePlatform(): Promise<Platform> {
+  let platform: Platform;
   if (import.meta.env.VITE_TARGET === 'web') {
     const { WebPlatform } = await import('./web/WebPlatform');
-    instance = new WebPlatform();
+    platform = new WebPlatform();
   } else if ('__TAURI_INTERNALS__' in window) {
     const { TauriPlatform } = await import('./tauri/TauriPlatform');
-    instance = new TauriPlatform();
+    platform = new TauriPlatform();
   } else {
     const { BrowserPlatform } = await import('./browser/BrowserPlatform');
-    instance = new BrowserPlatform();
+    platform = new BrowserPlatform();
   }
-  return installGate(instance);
+  return installGate(platform);
 }
 
 export * from './types';
