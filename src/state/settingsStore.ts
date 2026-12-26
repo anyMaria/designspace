@@ -23,6 +23,9 @@ interface SettingsState {
   inkColors: string[];
   /** The notebooks and mood boards that Claude may read and add to (docs/CLAUDE_PLAN.md). */
   sharedWithClaude: string[];
+  /** On the Library map a series is one card, with its other parts behind it. Each device has its
+   * own, because syncing it would take a migration. */
+  stackSeries: boolean;
 }
 
 export const useSettingsStore = create<SettingsState>(() => ({
@@ -34,4 +37,5 @@ export const useSettingsStore = create<SettingsState>(() => ({
   seriesTemplates: [],
   inkColors: [],
   sharedWithClaude: [],
+  stackSeries: false,
 }));

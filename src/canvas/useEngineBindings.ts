@@ -7,7 +7,8 @@ import { useLibraryStore } from '@/state/libraryStore';
 import { useHistoryStore } from '@/commands/history';
 import { createMoveItemsCommand, createResizeItemCommand } from '@/commands/itemCommands';
 import { usePlaygroundStore } from '@/state/playgroundStore';
-import { areSeriesUnfolded, seriesOnMap } from '@/features/series/seriesOnMap';
+import { useSettingsStore } from '@/state/settingsStore';
+import { areSeriesStacked, seriesOnMap } from '@/features/series/seriesOnMap';
 import { useConnectionsUiStore } from '@/state/connectionsUiStore';
 import { useToastStore } from '@/state/toastStore';
 import { en } from '@/i18n/en';
@@ -59,16 +60,19 @@ export function useEngineBindings(engine: Engine | null, platform: Platform): vo
       )
         syncCards();
     });
-    let unfolded = areSeriesUnfolded();
-    const unsubscribeConnections = useConnectionsUiStore.subscribe(() => {
-      if (unfolded === areSeriesUnfolded()) return;
-      unfolded = !unfolded;
+    let stacked = areSeriesStacked();
+    const syncStacks = (): void => {
+      if (stacked === areSeriesStacked()) return;
+      stacked = !stacked;
       syncCards();
-    });
+    };
+    const unsubscribeConnections = useConnectionsUiStore.subscribe(syncStacks);
+    const unsubscribeSettings = useSettingsStore.subscribe(syncStacks);
     const unsubscribeCards = (): void => {
       unsubscribeLibrary();
       unsubscribeSeries();
       unsubscribeConnections();
+      unsubscribeSettings();
     };
 
     engine.setSelection([...useLibraryStore.getState().selection]);

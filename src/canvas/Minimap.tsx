@@ -75,7 +75,7 @@ export function Minimap({ engine }: { engine: Engine | null }) {
             h: viewportSize.h / camera.zoom,
           }
         : null;
-      // Trashed items are not on the map, and a series is one stack; the minimap shows the same.
+      // Trashed items are not on the map, and a series can be one stack; the minimap shows the same.
       const visible = [...placements.values()].filter((p) => {
         const item = items.get(p.itemId);
         return !!item && !item.deletedAt && (engine?.shown(p.itemId) ?? p.itemId) === p.itemId;

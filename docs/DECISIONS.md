@@ -3375,3 +3375,18 @@ The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
 - **`availableOfflineCount` comes back as `offlineCount`** in JDownloader's answer, so a post that is gone was only given up on after
   a minute, as "nothing found".
 - **Not tested:** a YouTube link in the owner's JDownloader. Its logs show it was never asked for one.
+
+## A series doesn't hide its items, and undo in order (v0.29.2)
+
+- **Series are no longer stacked on the Library map by themselves.** The owner added 22 videos to a series on 2026-12-26, and all but
+  one went behind the first card: it looked like a loss. Stacks are now a setting (`stackSeries`), off at first. It isn't
+  synced, because that would take a migration.
+- **Adding several items to a series says so**, with Undo beside it.
+- **Changes, undo and redo run one after the other.** Before, Ctrl+Z during a big change took back the change before it, and
+  pressing it twice quickly could run the same undo twice and drop a step.
+- **A group of commands is all or nothing:** when one fails, the ones before it are taken back.
+- **Ctrl+Z in a field is for the text only while there is typing to take back.** Otherwise it takes back the last change. Pages and
+  notes keep their own undo.
+- **Leaving a field in Details without changing it is no step.** It used to be one, so Ctrl+Z seemed to do nothing, and it emptied
+  redo. With items of several artists selected, leaving the empty Artist field also erased all their artists.
+- **The steps are still forgotten when the app closes or opens another library.** When there are none, Ctrl+Z says so.

@@ -16,4 +16,19 @@ describe('createCompositeCommand', () => {
     await command.undo();
     expect(log).toEqual(['do a', 'do b', 'undo b', 'undo a']);
   });
+
+  it('takes back what was done when one of them fails', async () => {
+    const log: string[] = [];
+    const part = (n: string, fails = false): Command => ({
+      label: n,
+      do: () => {
+        if (fails) throw new Error('disk full');
+        log.push(`do ${n}`);
+      },
+      undo: () => void log.push(`undo ${n}`),
+    });
+    const command = createCompositeCommand('Three', [part('a'), part('b'), part('c', true)]);
+    await expect(command.do()).rejects.toThrow('disk full');
+    expect(log).toEqual(['do a', 'do b', 'undo b', 'undo a']);
+  });
 });

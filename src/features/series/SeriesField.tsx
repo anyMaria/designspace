@@ -13,6 +13,7 @@ import { Chip, TermCombobox } from '@/design/components';
 import type { TermOption } from '@/lib/termMatch';
 import { usePlaygroundStore } from '@/state/playgroundStore';
 import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
+import { useToastStore } from '@/state/toastStore';
 import { en } from '@/i18n/en';
 import { PartFields } from './PartFields';
 import { useTemplates } from './templates';
@@ -22,6 +23,17 @@ import './series.css';
 
 const t = en.series;
 const run = (command: Command): void => void useHistoryStore.getState().execute(command);
+
+/** Several at once: says so, with the way back beside it. */
+async function join(command: Command, name: string, n: number): Promise<void> {
+  const history = useHistoryStore.getState();
+  await history.execute(command);
+  if (n < 2 || useHistoryStore.getState().past.at(-1) !== command) return;
+  useToastStore.getState().show(t.joined(n, name), {
+    actionLabel: t.undo,
+    onAction: () => void history.undo(),
+  });
+}
 
 /** In an item's properties, or in those of several: the series it is a part of, or a field to choose
  * one or start a new one (docs/PATCH_4_PLAN.md, part 5). */
@@ -79,7 +91,8 @@ export function SeriesField({ platform, items }: { platform: Platform; items: It
   }
 
   function create(template: SeriesTemplate): void {
-    if (name) run(createCreateSeriesCommand(platform, name, template, ids).command);
+    if (name)
+      void join(createCreateSeriesCommand(platform, name, template, ids).command, name, ids.length);
     setName(null);
   }
   if (name !== null)
@@ -106,7 +119,8 @@ export function SeriesField({ platform, items }: { platform: Platform; items: It
       options={options}
       onAdd={(chosen) => {
         const known = all.find((s) => s.name === chosen);
-        if (known) run(createMoveToSeriesCommand(platform, known.id, ids));
+        if (known)
+          void join(createMoveToSeriesCommand(platform, known.id, ids), known.name, ids.length);
         else setName(chosen);
       }}
       onRemove={() => undefined}

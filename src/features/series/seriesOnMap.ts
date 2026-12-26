@@ -2,6 +2,7 @@ import { indexSeries, stacksOf, type SeriesIndex } from '@/lib/series';
 import { useConnectionsUiStore } from '@/state/connectionsUiStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { usePlaygroundStore } from '@/state/playgroundStore';
+import { useSettingsStore } from '@/state/settingsStore';
 import type { Item, Series, SeriesPart } from '@/state/types';
 import { en } from '@/i18n/en';
 
@@ -28,13 +29,15 @@ export function currentSeriesIndex(
   return last.index;
 }
 
-/** Connections are shown for series: then every part is on the Library map by itself. */
-export function areSeriesUnfolded(): boolean {
+/** Only when the owner asked for stacks in Settings, because otherwise items seem to disappear when
+ * they join a series. While connections are shown for series, every part is there by itself. */
+export function areSeriesStacked(): boolean {
   const { mode, activeCriteria } = useConnectionsUiStore.getState();
-  return mode !== 'off' && activeCriteria.includes('series');
+  const connected = mode !== 'off' && activeCriteria.includes('series');
+  return useSettingsStore.getState().stackSeries && !connected;
 }
 
-/** On a board the parts carry their number. On the Library map a series is one stack. */
+/** The parts carry their number. On the Library map a series can be one stack. */
 export function seriesOnMap(): SeriesOnMap {
   const { series, series_parts } = usePlaygroundStore.getState();
   if (series_parts.size === 0) return NOTHING;
@@ -50,7 +53,7 @@ export function seriesOnMap(): SeriesOnMap {
     });
   }
   const [first] = placements.values();
-  if (first?.boardId === libraryBoardId && !areSeriesUnfolded())
+  if (first?.boardId === libraryBoardId && areSeriesStacked())
     for (const stack of stacksOf(index, series, placements)) {
       stacks.set(stack.coverId, stack.ids.slice(1));
       badges.set(stack.coverId, en.series.stack(stack.name, stack.count));

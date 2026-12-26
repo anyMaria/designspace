@@ -14,6 +14,7 @@ interface LibrarySettingsJson {
   seriesTemplates?: SeriesTemplate[];
   inkColors?: string[];
   sharedWithClaude?: string[];
+  stackSeries?: boolean;
 }
 
 async function readSettingsJson(platform: Platform): Promise<LibrarySettingsJson> {
@@ -39,6 +40,7 @@ export async function loadSettings(platform: Platform): Promise<void> {
     seriesTemplates: parsed.seriesTemplates ?? [],
     inkColors: cleanLikedColors(parsed.inkColors ?? []).slice(0, MAX_INK_COLORS),
     sharedWithClaude: parsed.sharedWithClaude ?? [],
+    stackSeries: parsed.stackSeries ?? false,
   });
 }
 
@@ -163,4 +165,14 @@ export async function setSharedWithClaude(
     [JSON.stringify({ ...settings, sharedWithClaude })],
   );
   useSettingsStore.setState({ sharedWithClaude });
+}
+
+/** Settings → Canvas → "Stack a series on the Library map". */
+export async function setStackSeries(platform: Platform, stackSeries: boolean): Promise<void> {
+  const settings = { ...(await readSettingsJson(platform)), stackSeries };
+  await platform.db.execute(
+    "INSERT INTO meta (key, value) VALUES ('settings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    [JSON.stringify(settings)],
+  );
+  useSettingsStore.setState({ stackSeries });
 }

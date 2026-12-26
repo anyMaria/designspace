@@ -12,7 +12,7 @@ async function paste(page: Page, text: string): Promise<void> {
   }, text);
 }
 
-test('a series takes files and links as its parts, and is one stack on the map', async ({
+test('a series takes files and links as its parts, and leaves them on the map', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -47,11 +47,9 @@ test('a series takes files and links as its parts, and is one stack on the map',
   expect(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   await page.setViewportSize({ width: 1280, height: 800 });
 
-  // On the Library map all of it is one card: choosing it chooses the three items.
+  // On the Library map all of it stays in view: choosing everything chooses the three items.
   await series.getByRole('button', { name: 'Close' }).click();
-  await page.keyboard.press('Shift+Digit1');
-  await page.waitForTimeout(700);
-  await page.mouse.click(500, 400);
+  await page.keyboard.press('Control+a');
   await expect(page.getByText('3 selected').or(page.getByText('3 items'))).toBeVisible();
   await page.getByRole('button', { name: 'Open Hand poses' }).click();
   await expect(parts).toHaveCount(2);

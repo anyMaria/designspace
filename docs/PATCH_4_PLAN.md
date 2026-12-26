@@ -52,16 +52,16 @@
 - **What is added while a series is open becomes its next part**, one undo step for all of it: files, links, pasted pictures.
   Quick add has the same with **Part of**. A link that is in the library already joins the series.
 - The creator and the tags of a series are given to every item, also to the ones added later.
-- **On the Library map a series is one stack** (its first item with the others behind it). A click chooses all of it, a
-  double-click opens it, and dragging moves all of it. On a board the parts stay apart and show their number; **Line up**
-  puts them in one row.
+- **The parts stay where they are on every map** and show their number; **Line up** puts them in one row. Since v0.29.2 one
+  stacked card per series on the Library map is a choice (Settings → Canvas), off at first: it looked as if the items had
+  disappeared. A click on a stack chooses all of it, a double-click opens it, and dragging moves all of it.
 - Removing a part or a series never removes its items. A removed series can be restored from the list.
 - The same screen is used on the PC, the iPad and the phone (Boards → Series).
 
 **Owner checks**
 1. Top left → Series → New series → Educational series. Paste three Instagram links. They are parts 1, 2 and 3.
 2. Fill in the key points of a part, set the creator, and add a tag. The tag is on every item.
-3. Close it. The Library map shows one stack with the name of the series. Double-click opens it.
+3. Close it. The Library map still shows every post, with its number in the series.
 4. Open Quick add, choose the series under Part of, and add another post. It is part 4.
 
 ## 3. Notebook

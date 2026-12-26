@@ -5,6 +5,7 @@ import { itemsOfSeries } from '@/lib/series';
 import { useConnectionsUiStore } from '@/state/connectionsUiStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { loadPlayground, usePlaygroundStore } from '@/state/playgroundStore';
+import { useSettingsStore } from '@/state/settingsStore';
 import { useTermStore } from '@/state/termStore';
 import type { Series, SeriesPart } from '@/state/types';
 import { dbPlatform, type DbPlatform } from '@/test/dbPlatform';
@@ -147,8 +148,11 @@ describe('series', () => {
     });
   });
 
-  it('is one stack in the Library and numbered on a board', async () => {
+  it('stays where it is on the map, unless the owner asked for stacks', async () => {
     await makeSeries(['a', 'b']);
+    expect(seriesOnMap().stacks.size).toBe(0);
+    expect(seriesOnMap().badges.get('a')).toBe('Part 1');
+    useSettingsStore.setState({ stackSeries: true });
     expect(seriesOnMap().stacks).toEqual(new Map([['a', ['b']]]));
     expect(seriesOnMap().badges.get('a')).toBe('Hand poses · 2');
     // While series are shown in the connections, every part is there by itself.
@@ -160,6 +164,7 @@ describe('series', () => {
     db.open('b');
     expect(seriesOnMap().stacks.size).toBe(0);
     expect(seriesOnMap().badges.get('b')).toBe('Part 2');
+    useSettingsStore.setState({ stackSeries: false });
   });
 
   it('lines its parts up in a row of the same height', async () => {

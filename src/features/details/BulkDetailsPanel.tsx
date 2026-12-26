@@ -111,6 +111,8 @@ export function BulkDetailsPanel({
   }
 
   function setArtist(value: string): void {
+    // Leaving the field as it was changes nothing. For several artists that is an empty field.
+    if (value === (artistMixed ? '' : (items[0]?.artist ?? ''))) return;
     void useHistoryStore
       .getState()
       .execute(createBulkSetItemFieldCommand(platform, itemIds, 'artist', value || null));

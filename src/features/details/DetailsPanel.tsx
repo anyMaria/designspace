@@ -139,6 +139,8 @@ export function DetailsPanel({
   }
 
   function setField(field: 'title' | 'artist' | 'sourceUrl' | 'why', value: string): void {
+    // Only looking at a field is no step to undo.
+    if ((value || null) === (item[field] || null)) return;
     void useHistoryStore
       .getState()
       .execute(createSetItemFieldCommand(platform, item.id, field, value || null));
