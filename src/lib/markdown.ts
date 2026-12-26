@@ -23,9 +23,11 @@ const ENTITIES: Record<string, string> = {
 const plain = (text: string): string =>
   text.replace(/&(?:amp|lt|gt|quot|nbsp|#39);/g, (e) => ENTITIES[e]);
 
+const ITEM_HREF = /^item:(\w+)$/;
+
 /** The item that a line `![name](item:<id>)` shows. */
 const itemOf = (token: Token): string | null =>
-  token.type === 'image' ? (/^item:(\w+)$/.exec(String(token.href))?.[1] ?? null) : null;
+  token.type === 'image' ? (ITEM_HREF.exec(String(token.href))?.[1] ?? null) : null;
 
 function inline(tokens: Token[] = [], marks: Marks = []): DocNode[] {
   const text = (value: string): DocNode[] =>
@@ -43,10 +45,21 @@ function inline(tokens: Token[] = [], marks: Marks = []): DocNode[] {
       case 'codespan':
         // Code is never bold or a link at the same time.
         return [{ type: 'text', text: plain(token.text as string), marks: [{ type: 'code' }] }];
-      case 'link':
+      case 'link': {
+        const itemId = ITEM_HREF.exec(String(token.href))?.[1];
+        if (itemId) {
+          const label = inline(inner)
+            .map((n) => n.text ?? '')
+            .join('')
+            .replace(/^@/, '');
+          return [
+            { type: 'itemLink', attrs: { itemId, label }, ...(marks.length > 0 ? { marks } : {}) },
+          ];
+        }
         return /^(https?:|mailto:)/i.test(String(token.href))
           ? within({ type: 'link', attrs: { href: token.href as string } })
           : inline(inner, marks);
+      }
       case 'image':
         return text(plain(token.text as string));
       case 'br':
@@ -71,7 +84,7 @@ function lines(tokens: Token[] = []): DocNode[] {
   let run: Token[] = [];
   const flush = (): void => {
     const content = inline(run);
-    if (content.some((n) => n.type !== 'hardBreak' && n.text?.trim())) out.push(paragraph(content));
+    if (content.some((n) => n.type === 'itemLink' || n.text?.trim())) out.push(paragraph(content));
     run = [];
   };
   for (const token of tokens) {

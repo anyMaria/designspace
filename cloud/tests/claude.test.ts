@@ -109,7 +109,7 @@ const notebook: SharedPlace = {
 const share = (pc: Pc, place: SharedPlace, hash = 'h1'): Promise<Response> =>
   pc('PUT', `/api/claude/places/${place.id}`, { hash, place });
 const claim = async (pc: Pc): Promise<ClaimedOp[]> =>
-  (await read<{ ops: ClaimedOp[] }>(await pc('POST', '/api/claude/claim'))).ops;
+  (await read<{ ops: ClaimedOp[] }>(await pc('POST', '/api/claude/claim?links=1'))).ops;
 
 /** The web, as the Worker sees it. */
 function web(pages: Record<string, () => Response>): string[] {
@@ -289,6 +289,27 @@ describe('in a conversation', () => {
     for (const { id } of ops) await pc('DELETE', `/api/claude/ops/${id}`);
     expect((await local.env.FILES.list({ prefix: 'i/' })).objects).toEqual([]);
     expect((await share(pc, notebook)).status).toBe(200);
+  });
+
+  it('links to what is shared, and keeps that from an app that would lose the links', async () => {
+    await share(pc, board);
+    await share(pc, notebook);
+    const text = `See [Poster](item:${ITEM}), [Posters](item:${PAGE}), [No](item:${NOTEBOOK}) ![P](item:${ITEM})`;
+    await use(token, 'add_to_page', { page_id: PAGE, text: 'Before' });
+    const wrote = dataOf(await use(token, 'add_to_page', { page_id: PAGE, text }));
+    expect(wrote.links).toBe(2);
+    expect(wrote.not_added).toEqual([`item:${NOTEBOOK}: nothing with this id is shared`]);
+    await use(token, 'add_to_page', { page_id: PAGE, text: 'After' });
+
+    const old = await read<{ ops: ClaimedOp[] }>(await pc('POST', '/api/claude/claim'));
+    expect(old.ops.map(({ op }) => op.type === 'append' && op.text)).toEqual(['Before']);
+    const ops = await claim(pc);
+    expect(ops).toHaveLength(3);
+    expect(ops[1].op).toMatchObject({
+      text: `See [Poster](item:${ITEM}), [Posters](item:${PAGE}), No \n\n![P](item:${ITEM})`,
+      pictures: [],
+      linked: [ITEM, PAGE],
+    });
   });
 
   it('puts pictures, links and notes with tags on a board', async () => {

@@ -94,15 +94,21 @@ async function putPlace(request: Request, env: Env, id: string, now: number): Pr
   return json({ ok: true });
 }
 
-/** POST /api/claude/claim: everything Claude did, in order, for one device at a time. */
-async function claim(env: Env, device: Device, now: number): Promise<Response> {
+/** POST /api/claude/claim: everything Claude did, in order, for one device at a time. An app from
+ * before v0.28.0 doesn't say `links`, and would turn links to items into plain words: it gets only
+ * what comes before the first of those. */
+async function claim(env: Env, device: Device, now: number, links: boolean): Promise<Response> {
   const { results } = await env.DB.prepare(
     `UPDATE claude_ops SET claimed_by = ?1, claimed_at = ?2
-     WHERE seq IN (SELECT seq FROM claude_ops ORDER BY seq LIMIT ${TAKE})
+     WHERE seq IN (
+         SELECT seq FROM claude_ops
+          WHERE ?4 OR NOT EXISTS (SELECT 1 FROM claude_ops l
+            WHERE l.seq <= claude_ops.seq AND json_extract(l.body, '$.linked') IS NOT NULL)
+          ORDER BY seq LIMIT ${TAKE})
        AND NOT EXISTS (SELECT 1 FROM claude_ops WHERE claimed_by <> ?1 AND claimed_at > ?3)
      RETURNING seq, id, body`,
   )
-    .bind(device.id, now, now - CLAIM_TTL)
+    .bind(device.id, now, now - CLAIM_TTL, links ? 1 : 0)
     .all<{ seq: number; id: string; body: string }>();
   results.sort((a, b) => a.seq - b.seq);
   return json({ ops: results.map((r) => ({ id: r.id, op: JSON.parse(r.body) as ClaudeOp })) });
@@ -152,7 +158,8 @@ export async function claudeForDevices(
   if (on === 'GET /api/claude') return json(await statusOf(env, now));
   if (on === 'DELETE /api/claude') return disconnect(env);
   if (on === 'POST /api/claude/code') return json(await createClaudeCode(env, now));
-  if (on === 'POST /api/claude/claim') return claim(env, device, now);
+  if (on === 'POST /api/claude/claim')
+    return claim(env, device, now, new URL(request.url).searchParams.has('links'));
   const [, what, id] = /^\/api\/claude\/(places|ops|files)\/([^/]+)$/.exec(path) ?? [];
   if (what === 'places' && ULID.test(id)) {
     if (request.method === 'PUT') return putPlace(request, env, id, now);

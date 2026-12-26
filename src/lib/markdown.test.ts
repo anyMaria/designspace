@@ -36,6 +36,16 @@ describe('Markdown and pages', () => {
     expect(back('![x](item:01ABC)')).toBe('[[Poster]]');
   });
 
+  it('names an item in a sentence, like @ does', () => {
+    const { content } = page('Look at [@A *poster*](item:01ABC), **[bold](item:01ABC)**');
+    expect(content[0].content?.[1]).toEqual({
+      type: 'itemLink',
+      attrs: { itemId: '01ABC', label: 'A poster' },
+    });
+    expect(page('- [only](item:01ABC)').content[0].type).toBe('bulletList');
+    expect(back('See [x](item:01ABC)')).toBe('See [[Poster]]');
+  });
+
   it('makes a valid page of everything else', () => {
     const doc = page(
       [

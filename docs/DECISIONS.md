@@ -3334,3 +3334,12 @@ The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
   with the older steps (`/api/inbox`) keep working.
 - **The steps are in English and French**, with the names of the buttons in that language. They start in the device's language.
 - **Not tested:** the real Shortcuts app.
+
+## Links to the owner's own pictures (v0.28.0)
+
+- **Claude can name what is on a shared mood board**, as the owner does with @ (`[name](item:<id>)`), or show it on the page. Asked for
+  on 2026-12-26. Before, Claude could only put new pictures from the web on a page.
+- **The name in the sentence is Claude's**, because pictures are often called "image". The title of the picture stays as it is.
+- **An app from before this version doesn't get these steps**, nor what comes after them, because it would turn the links into plain
+  words. They wait until an updated device syncs.
+- **The @ list also finds what is only on a mood board.** What is only on another page stays out, as does the list of the Library.

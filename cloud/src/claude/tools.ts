@@ -69,22 +69,51 @@ async function pageAt(call: Call, id: unknown): Promise<{ in: SharedPlace; page:
   throw new ToolError('There is no shared page with this id. Use read_notebook to see the pages.');
 }
 
+const ITEM = /(!?)\[([^\]]*)\]\(\s*<?item:(\w+)>?\s*\)/g;
+
+/** Links to what is in the library: only to what is shared, the rest becomes plain words. */
+async function withLinks(
+  call: Call,
+  markdown: string,
+): Promise<{ text: string; linked: string[]; problems: string[] }> {
+  const linked = new Set<string>();
+  const problems: string[] = [];
+  if (!markdown.includes('item:')) return { text: markdown, linked: [], problems };
+  const places = await allPlaces(call.env);
+  const items = new Set(places.flatMap((p) => p.items?.map((i) => i.id) ?? []));
+  const pages = new Set(places.flatMap((p) => p.pages?.map((x) => x.id) ?? []));
+  const text = markdown.replace(ITEM, (_whole, shown: string, name: string, id: string) => {
+    if (!items.has(id) && !pages.has(id)) {
+      problems.push(`item:${id}: nothing with this id is shared`);
+      return name;
+    }
+    linked.add(id);
+    // A page is named, not shown.
+    return `${items.has(id) ? shown : ''}[${name || 'item'}](item:${id})`;
+  });
+  return { text, linked: [...linked], problems };
+}
+
 const IMAGE = /!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/g;
 
 /** Fetches the pictures of a text, and leaves each on a line of its own. One that can't be fetched
  * becomes a link. */
 async function withPictures(
   call: Call,
-  markdown: string,
-): Promise<{ text: string; pictures: SentPicture[]; problems: string[] }> {
+  written: string,
+): Promise<{ text: string; pictures: SentPicture[]; linked?: string[]; problems: string[] }> {
   const pictures: SentPicture[] = [];
-  const problems: string[] = [];
+  const { text: markdown, linked, problems } = await withLinks(call, written);
   let out = '';
   let from = 0;
   for (const match of markdown.matchAll(IMAGE)) {
     const [whole, alt, address] = match;
     out += markdown.slice(from, match.index);
     from = match.index + whole.length;
+    if (address.startsWith('item:')) {
+      out += `\n\n${whole}\n\n`;
+      continue;
+    }
     try {
       if (pictures.length >= MAX_THINGS)
         throw new PictureError(`one call can add ${MAX_THINGS} pictures`);
@@ -98,7 +127,7 @@ async function withPictures(
     }
   }
   out += markdown.slice(from);
-  return { text: out.trim(), pictures, problems };
+  return { text: out.trim(), pictures, problems, ...(linked.length > 0 ? { linked } : {}) };
 }
 
 const result = (data: Record<string, unknown>, problems: string[]): Content[] =>
@@ -236,7 +265,7 @@ export const TOOLS: Tool[] = [
     name: 'write_page',
     title: 'Write a new page',
     description:
-      'Adds a new page to a shared notebook. The text is Markdown: headings, lists, to-do lists (- [ ]), quotes, bold, italic and links. A picture is ![what it shows](https://address-of-the-picture.jpg). Name the sources.',
+      'Adds a new page to a shared notebook. The text is Markdown: headings, lists, to-do lists (- [ ]), quotes, bold, italic and links. A picture is ![what it shows](https://address-of-the-picture.jpg). To name something from a shared mood board in a sentence, as the owner does with @, write [its name](item:ID) with the id from read_board; ![its name](item:ID) shows it on the page. A page id from read_notebook works too. If the title says nothing (such as "image"), look at the item and give it a short name that does. Name the sources.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -256,11 +285,22 @@ export const TOOLS: Tool[] = [
       const { pictures } = made;
       await addOp(
         call.env,
-        { type: 'page', id, notebookId: notebook.id, title, text: made.text, pictures },
+        {
+          type: 'page',
+          id,
+          notebookId: notebook.id,
+          title,
+          text: made.text,
+          pictures,
+          ...(made.linked ? { linked: made.linked } : {}),
+        },
         [{ ...notebook, pages: [...(notebook.pages ?? []), { id, title, text: made.text }] }],
         call.now,
       );
-      return result({ page_id: id, pictures: pictures.length }, made.problems);
+      return result(
+        { page_id: id, pictures: pictures.length, links: made.linked?.length ?? 0 },
+        made.problems,
+      );
     },
   },
   {
@@ -272,7 +312,9 @@ export const TOOLS: Tool[] = [
       type: 'object',
       properties: {
         page_id: string('From read_notebook'),
-        text: string('What to add, in Markdown. Pictures work as in write_page.'),
+        text: string(
+          'What to add, in Markdown. Pictures and links to items work as in write_page.',
+        ),
       },
       required: ['page_id', 'text'],
     },
@@ -287,11 +329,20 @@ export const TOOLS: Tool[] = [
       );
       await addOp(
         call.env,
-        { type: 'append', pageId: found.page.id, text: made.text, pictures },
+        {
+          type: 'append',
+          pageId: found.page.id,
+          text: made.text,
+          pictures,
+          ...(made.linked ? { linked: made.linked } : {}),
+        },
         [{ ...found.in, pages }],
         call.now,
       );
-      return result({ page_id: found.page.id, pictures: pictures.length }, made.problems);
+      return result(
+        { page_id: found.page.id, pictures: pictures.length, links: made.linked?.length ?? 0 },
+        made.problems,
+      );
     },
   },
   {

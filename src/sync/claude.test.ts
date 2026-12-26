@@ -7,6 +7,7 @@ import { useLibraryStore } from '@/state/libraryStore';
 import { reloadStores } from './refresh';
 import { installGate } from './gate';
 import { sharedPlaces } from './claudePlaces';
+import type { DocNode } from '@/lib/markdown';
 import type { ClaudeOp, SentPicture } from './claudeTypes';
 import { doForClaude, type Added } from './claude';
 import { SyncError } from './api';
@@ -202,6 +203,28 @@ describe('what Claude adds', () => {
       id(21),
     ]);
     expect(pic).toEqual({ notebook_id: NOTEBOOK, origin_board_id: null });
+  });
+
+  it('links to what was in the library already, and to nothing that is gone', async () => {
+    const text = `See [The own one](item:${OWN}) and [lost](item:${id(98)})\n\n![x](item:${OWN})`;
+    const op: ClaudeOp = {
+      type: 'append',
+      pageId: PAGE,
+      text,
+      pictures: [],
+      linked: [OWN, id(98)],
+    };
+    const added = await act(op);
+    const [page] = await select('SELECT body, body_text FROM items WHERE id = ?', [PAGE]);
+    const { content } = JSON.parse(String(page.body)) as { content: DocNode[] };
+    const link = { type: 'itemLink', attrs: { itemId: OWN, label: 'The own one' } };
+    expect(content[2].content).toContainEqual(link);
+    expect(content[3]).toMatchObject({ type: 'libraryItem', attrs: { itemId: OWN } });
+    expect(String(page.body_text)).toContain('See The own one and lost');
+    expect(String(page.body)).not.toContain(id(98));
+    expect(await act(op)).toBeNull();
+    await added?.undo.do();
+    expect(await select('SELECT id FROM items WHERE deleted_at IS NOT NULL')).toEqual([]);
   });
 
   it('adds to a page once, and takes only that away again', async () => {

@@ -57,7 +57,9 @@ export type NewThing =
   | { kind: 'note'; id: string; text: string; tags: string[] };
 
 /** What Claude did, for a device to do in the library. It can only add. In a text, a picture is a
- * line `![name](item:<id>)`. */
+ * line `![name](item:<id>)`, and `[name](item:<id>)` names an item in a sentence, like @ does.
+ * `linked` has the ids of what was in the library already. Only a text with such ids has it: the
+ * Worker keeps those from a device that doesn't know them yet. */
 export type ClaudeOp =
   | {
       type: 'page';
@@ -66,8 +68,15 @@ export type ClaudeOp =
       title: string;
       text: string;
       pictures: SentPicture[];
+      linked?: string[];
     }
-  | { type: 'append'; pageId: string; text: string; pictures: SentPicture[] }
+  | {
+      type: 'append';
+      pageId: string;
+      text: string;
+      pictures: SentPicture[];
+      linked?: string[];
+    }
   | { type: 'things'; boardId: string; things: NewThing[] }
   | { type: 'tags'; itemIds: string[]; tags: string[] };
 

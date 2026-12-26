@@ -37,6 +37,8 @@ with tags … but he only reads and touches the stuff I instruct him". Built in 
    the pictures (up to 20 MB each) and keeps them until a device has them.
 4. The next device that syncs takes the list, in order, writes each step in one transaction, and says it is done. Doing a step twice
    changes nothing. A step that fails five times is dropped, because the rest waits for it.
+   **Links to what is there already** (v0.28.0): `[name](item:<id>)` names a shared item or page like @ does, and `![name](item:<id>)`
+   shows it. The Worker lets only ids through that are shared, and gives such a step only to an app that knows these links.
 5. From there it is ordinary library data and syncs to the other devices.
 
 ## 4. Who can get in

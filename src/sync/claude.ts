@@ -188,14 +188,32 @@ const signed = (text: string): DocNode => ({
   content: [{ type: 'text', text, marks: [{ type: 'italic' }] }],
 });
 
-/** The text with its pictures under the ids they have here; one that is gone is left out. */
-function written(text: string, stored: Stored[]): DocNode[] {
-  const ids = new Map(stored.map((s) => [s.picture.id, s.id]));
+/** The text with its pictures under the ids they have here, and with links to what was in the library
+ * already. What is gone is left out; where it was named in a sentence, its name stays. */
+async function written(
+  platform: Platform,
+  { text, linked = [] }: { text: string; linked?: string[] },
+  stored: Stored[],
+): Promise<DocNode[]> {
+  const there = await platform.db.select<DbRow>(
+    'SELECT id FROM items WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))',
+    [JSON.stringify(linked)],
+  );
+  const ids = new Map([
+    ...there.map((r): [string, string] => [String(r.id), String(r.id)]),
+    ...stored.map((s): [string, string] => [s.picture.id, s.id]),
+  ]);
   const walk = (nodes: DocNode[]): DocNode[] =>
     nodes.flatMap((node) => {
       if (node.type === 'libraryItem') {
         const itemId = ids.get(String(node.attrs?.itemId));
         return itemId ? [{ ...node, attrs: { ...node.attrs, itemId } }] : [];
+      }
+      if (node.type === 'itemLink' && !ids.has(String(node.attrs?.itemId))) {
+        const label = typeof node.attrs?.label === 'string' ? node.attrs.label : '';
+        return label
+          ? [{ type: 'text', text: label, ...(node.marks ? { marks: node.marks } : {}) }]
+          : [];
       }
       return [node.content ? { ...node, content: walk(node.content) } : node];
     });
@@ -239,7 +257,7 @@ async function newPage(
     type: 'doc',
     content: [
       signed(T.writtenBy(day(now))),
-      ...written(op.text, stored),
+      ...(await written(platform, op, stored)),
       { type: 'paragraph' }, // to go on writing under it
     ],
   };
@@ -325,7 +343,7 @@ async function addToPage(
   const notebookId = String(first.notebook_id);
   const now = new Date().toISOString();
   const stored = await storeAll(platform, op.pictures, fetchPicture);
-  const more = written(op.text, stored);
+  const more = await written(platform, op, stored);
   // Written by a device that lost its connection before it could say so.
   const plain = noteBodyToPlainText({ type: 'doc', content: more });
   const fresh = freshIds(stored);

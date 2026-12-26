@@ -238,6 +238,8 @@ test('Claude writes in a shared notebook and on a shared board, and nowhere else
   await pc.waitForTimeout(1500);
   await notebook.getByRole('button', { name: 'Close' }).click();
   await newBoard(pc, 'Branding');
+  await pc.locator('input[type=file]').first().setInputFiles('tests/e2e/fixtures/red-square.png');
+  await expect(pc.getByText('Added 1 item')).toBeVisible();
   await connectPc(pc);
   const claude = await connectClaude(pc);
   expect(await claude('list_shared')).toContain('Nothing is shared yet');
@@ -247,13 +249,15 @@ test('Claude writes in a shared notebook and on a shared board, and nowhere else
   await settings.getByRole('switch', { name: 'Branding' }).click();
   await expect.poll(() => claude('list_shared'), { timeout: 15_000 }).toContain('Branding');
   const shared = JSON.parse(await claude('list_shared')) as Record<string, { id: string }[]>;
+  const boardId = shared.mood_boards[0].id;
+  const board = JSON.parse(await claude('read_board', { board_id: boardId })) as typeof shared;
   await claude('write_page', {
     notebook_id: shared.notebooks[0].id,
     title: 'Swiss posters',
-    text: '## Grids\n\n- [ ] Visit the museum',
+    text: `## Grids\n\nLike [The red one](item:${board.items[0].id})\n\n- [ ] Visit the museum`,
   });
   await claude('add_to_board', {
-    board_id: shared.mood_boards[0].id,
+    board_id: boardId,
     things: [{ note: 'Less, but better', tags: ['Swiss'] }],
   });
 
@@ -267,6 +271,22 @@ test('Claude writes in a shared notebook and on a shared board, and nowhere else
   await expect(pc.getByLabel('Title of the page')).toHaveValue('Swiss posters');
   await expect(pc.getByLabel('Text of the page')).toContainText('Visit the museum');
   await expect(pc.getByLabel('Text of the page')).toContainText('Written by Claude');
+
+  // The picture is only on the board. Its link opens it, also from the Library, and @ finds it.
+  await notebook.getByRole('button', { name: 'Close' }).click();
+  await pc.getByRole('button', { name: 'Switch space' }).click();
+  await pc.getByRole('menuitem', { name: 'Library' }).first().click();
+  await pc.getByRole('button', { name: 'Notebook', exact: true }).click();
+  await notebook.getByText('Swiss posters').first().click();
+  await pc.getByLabel('Text of the page').locator('p').last().click();
+  await pc.keyboard.type('@red');
+  await expect(pc.getByRole('option', { name: 'red-square' })).toBeVisible();
+  await pc.keyboard.press('Enter');
+  await expect(notebook.locator('.ds-item-link')).toHaveText(['The red one', 'red-square']);
+  await notebook.locator('.ds-item-link').first().click();
+  await expect(pc.locator('.ds-focus img').first()).toBeVisible();
+  await pc.screenshot({ path: 'test-results/claude-link.png' });
+  await pc.keyboard.press('Escape');
 
   // Off again: Claude can't see the notebook any more.
   await notebook

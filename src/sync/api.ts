@@ -262,7 +262,7 @@ export class SyncApi {
     return this.json('DELETE', '/api/claude');
   }
   claimFromClaude(): Promise<{ ops: ClaimedOp[] }> {
-    return this.json('POST', '/api/claude/claim');
+    return this.json('POST', '/api/claude/claim?links=1'); // see ClaudeOp.linked
   }
   finishForClaude(id: string): Promise<unknown> {
     return this.json('DELETE', `/api/claude/ops/${id}`);
