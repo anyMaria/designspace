@@ -36,9 +36,25 @@
   gap: var(--space-1);
   margin-top: var(--space-3);
 }
-.ds-notebook__head > input {
+.ds-notebook__cover {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+.ds-notebook__what {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ds-notebook__what > small {
+  padding: 0 var(--space-2);
+  color: var(--text-3);
+}
+.ds-notebook__what > input {
+  width: 100%;
   padding: var(--space-1) var(--space-2);
   border: none;
   border-radius: var(--radius-sm);
@@ -47,20 +63,245 @@
   font: inherit;
   font-weight: 600;
 }
-.ds-notebook__head > input:focus,
-.ds-notebook__head > input:hover {
+.ds-notebook__what > input:focus,
+.ds-notebook__what > input:hover {
   background: var(--surface-2);
 }
-.ds-notebook__dot {
+.ds-notebook__icon {
   flex: none;
   width: 16px;
-  height: 16px;
-  margin: 0 var(--space-1);
+  font-size: 15px;
+  line-height: 1;
+  text-align: center;
+}
+
+/* A closed notebook. */
+.ds-cover {
+  position: relative;
+  display: block;
+  width: 42px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 3px 6px 6px 3px;
+  box-shadow: var(--shadow-card);
+}
+.ds-cover[data-large] {
+  width: 144px;
+  height: 192px;
+  border-radius: 6px 12px 12px 6px;
+}
+.ds-cover__picture {
+  position: absolute;
+  inset: 0;
+}
+.ds-cover__spine {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 12%;
+  border-right: 1px solid rgb(0 0 0 / 0.18);
+  background: rgb(0 0 0 / 0.14);
+}
+.ds-cover__icon {
+  position: absolute;
+  inset: 0 0 0 12%;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  line-height: 1;
+}
+.ds-cover[data-large] .ds-cover__icon {
+  bottom: 30%;
+  font-size: 52px;
+}
+.ds-cover__name {
+  position: absolute;
+  inset: auto 0 0 12%;
+  display: -webkit-box;
+  padding: var(--space-3);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+/* A name can be read on any picture. */
+.ds-cover[data-picture] .ds-cover__name {
+  background: var(--surface-1-92);
+  color: var(--text-1);
+}
+
+.ds-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
+  gap: var(--space-5);
+  padding: var(--space-5);
+  overflow-y: auto;
+}
+.ds-shelf > button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
   padding: 0;
-  border: 2px solid;
-  border-radius: 50%;
+  border: none;
   background: none;
+  color: var(--text-3);
+  font: inherit;
   cursor: pointer;
+}
+.ds-shelf .ds-cover {
+  transition: transform var(--duration-hover) ease;
+}
+.ds-shelf > button:hover .ds-cover {
+  transform: translateY(-4px);
+}
+
+.ds-cover-editor {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: var(--space-3);
+}
+.ds-cover-editor__away {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.45);
+}
+.ds-cover-editor__box {
+  position: relative;
+  width: min(640px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-float);
+}
+.ds-cover-editor__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ds-cover-editor h2,
+.ds-cover-editor h3 {
+  margin: 0;
+}
+.ds-cover-editor h3 {
+  margin-bottom: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.ds-cover-editor__body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  margin-top: var(--space-3);
+}
+.ds-cover-editor__body > .ds-cover {
+  flex: none;
+}
+.ds-cover-editor__choices {
+  flex: 1 1 280px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.ds-cover-editor__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.ds-cover-editor .ds-notebook__colors {
+  flex-wrap: wrap;
+  padding: 0;
+}
+/* A colour wheel, until a colour of the owner's own is chosen. */
+.ds-cover-editor__own {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+  cursor: pointer;
+}
+.ds-cover-editor__own[data-chosen] {
+  border-color: var(--text-1);
+}
+.ds-cover-editor__own > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ds-emoji__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+}
+.ds-emoji__grid > button {
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ds-emoji__grid > button:hover,
+.ds-emoji__grid > button[aria-pressed='true'] {
+  background: var(--surface-3);
+}
+.ds-emoji__own {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.ds-emoji__own > .ds-field {
+  flex: 1;
+  min-width: 0;
+}
+.ds-page__icon {
+  position: relative;
+  margin-top: var(--space-4);
+}
+.ds-page__icon > button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.ds-page__icon > button[data-icon] {
+  font-size: 44px;
+  line-height: 1.1;
+}
+.ds-page__icon + .ds-page__title {
+  margin-top: var(--space-1);
+}
+.ds-page__icon > .ds-popup__menu {
+  left: 0;
+  right: auto;
+  z-index: 3;
+  width: min(360px, 80vw);
+  padding: var(--space-3);
+  border-radius: var(--radius-input);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-float);
 }
 .ds-notebook__colors {
   display: flex;
@@ -558,6 +799,9 @@
   .ds-notebook__close {
     display: block;
   }
+  .ds-notebook__shelf {
+    display: none;
+  }
   .ds-notebook__back {
     display: block;
   }
@@ -579,5 +823,43 @@
 @media (hover: none) {
   .ds-page-item__bar {
     opacity: 1;
+  }
+}
+
+/* Beside the name of an item: puts the item itself on the page. */
+.ds-item-link > button {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-left: 2px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-3);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.ds-item-link > button:hover {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+@media (pointer: coarse) {
+  .ds-item-link > button {
+    width: 32px;
+    height: 28px;
+    vertical-align: middle;
+  }
+  .ds-emoji__grid {
+    grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+  }
+  .ds-emoji__grid > button {
+    height: 42px;
+  }
+  .ds-cover-editor .ds-notebook__colors > button,
+  .ds-cover-editor__own {
+    width: 34px;
+    height: 34px;
   }
 }

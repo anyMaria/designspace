@@ -17,8 +17,11 @@ export function LibraryPicker({
   platform,
   onPick,
   onClose,
+  pictureOnly = false,
 }: {
   platform: Platform;
+  /** One item that has a picture, chosen with one tap. */
+  pictureOnly?: boolean;
   onPick: (ids: string[]) => void;
   onClose: () => void;
 }) {
@@ -32,11 +35,12 @@ export function LibraryPicker({
   const found = useMemo(() => {
     const all = [...items.values()]
       .filter((i) => !i.deletedAt && isInLibrary(i))
+      .filter((i) => !pictureOnly || (['image', 'video'].includes(i.kind) && i.status === 'ok'))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     if (!text.trim()) return all.slice(0, MOST);
     const matches = search(all, itemTerms, buildSearchIndex(all, itemTerms, terms), { text });
     return all.filter((i) => matches.has(i.id)).slice(0, MOST);
-  }, [items, terms, itemTerms, text]);
+  }, [items, terms, itemTerms, text, pictureOnly]);
 
   return (
     <div className="ds-picker" role="dialog" aria-label={en.notebook.blocks.library}>
@@ -50,9 +54,11 @@ export function LibraryPicker({
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
-        <Button variant="primary" disabled={chosen.length === 0} onClick={() => onPick(chosen)}>
-          {en.notebook.addChosen(chosen.length)}
-        </Button>
+        {!pictureOnly && (
+          <Button variant="primary" disabled={chosen.length === 0} onClick={() => onPick(chosen)}>
+            {en.notebook.addChosen(chosen.length)}
+          </Button>
+        )}
         <IconButton icon={<X size={20} />} label={en.series.close} onClick={onClose} />
       </div>
       <div className="ds-picker__grid">
@@ -62,11 +68,12 @@ export function LibraryPicker({
             type="button"
             aria-pressed={chosen.includes(item.id)}
             aria-label={item.title || kindLabelOf(item)}
-            onClick={() =>
+            onClick={() => {
+              if (pictureOnly) return onPick([item.id]);
               setChosen((old) =>
                 old.includes(item.id) ? old.filter((id) => id !== item.id) : [...old, item.id],
-              )
-            }
+              );
+            }}
           >
             <Thumb
               platform={platform}

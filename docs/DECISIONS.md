@@ -3343,3 +3343,21 @@ The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
 - **An app from before this version doesn't get these steps**, nor what comes after them, because it would turn the links into plain
   words. They wait until an updated device syncs.
 - **The @ list also finds what is only on a mood board.** What is only on another page stays out, as does the list of the Library.
+
+## Previews, covers and series in the connections (v0.29.0)
+
+- **JDownloader takes apart pages it doesn't know** and hands over their icons. Pictures under 320 pixels on both sides are never kept,
+  and on a page with one video a picture alone isn't either: the link stays. The repair of links that were already replaced runs
+  once per library, and what it takes away is in the Trash.
+- **The details panel is a flex column**, so anything in it that hides its overflow must not shrink (`flexShrink: 0`).
+- **Unfolding a series** on the Library map changes nothing in the data. It lasts as long as Series is on in the connections.
+- **Icons are emoji**, typed or chosen: nothing to download, and they sync as text.
+- **A cover's picture is an item**, like the pictures on a page. From the device it belongs to the notebook, not to the Library.
+- **Migration 010** adds `items.icon`, `notebooks.icon` and `notebooks.cover_id`. A device with an older version ignores them, and
+  what was chosen before it is updated doesn't reach it. A color of one's own shows there as cream.
+- **While writing by hand the editor is read-only.** Scribble on iPadOS looks for fields that can be typed in, and ignores
+  `preventDefault` on pointer events.
+- **A link counts as still a link** when its address is one of a video or post, or when converting it was asked for. A post on X or
+  Reddit where nothing was found is an ordinary link.
+- **Looking for JDownloader again** happens every two minutes, and only while links are waiting for it.
+- **Not tested:** real JDownloader and YouTube, a real Pencil, and the owner's own library.

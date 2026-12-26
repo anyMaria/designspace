@@ -12,6 +12,7 @@ import {
 } from '@/lib/tiptap/pageNodes';
 import { en } from '@/i18n/en';
 import { DrawingView } from './DrawingView';
+import { ItemLinkView } from './ItemLinkView';
 import { LibraryItemView } from './LibraryItemView';
 
 /** The list that opens while typing: `/` for blocks, `@` for items and pages. */
@@ -94,7 +95,12 @@ export function editorExtensions(platform: Platform, host: MenuHost) {
       addOptions: () => ({ platform }),
       addNodeView: () => ReactNodeViewRenderer(LibraryItemView),
     }),
-    ItemLinkNode,
+    ItemLinkNode.extend({
+      addNodeView: () =>
+        ReactNodeViewRenderer(ItemLinkView, {
+          stopEvent: ({ event }) => !!(event.target as Element).closest?.('button'),
+        }),
+    }),
     DrawingNode.extend({
       addNodeView: () => ReactNodeViewRenderer(DrawingView, { stopEvent: () => true }),
     }),

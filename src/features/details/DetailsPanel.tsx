@@ -24,6 +24,7 @@ import {
 } from '@/commands/itemTermCommands';
 import { createRemoveConnectionCommand } from '@/commands/connectionCommands';
 import { NotebookField } from '@/features/notebook/NotebookField';
+import { InSameSeries } from '@/features/series/InSameSeries';
 import { SeriesField } from '@/features/series/SeriesField';
 import { FontCardSection } from './FontCardSection';
 import { isFontCollection } from '@/lib/fontFamily';
@@ -170,7 +171,7 @@ export function DetailsPanel({
 
       {!phone && item.kind === 'link' && <LinkPictureSection platform={platform} item={item} />}
 
-      {!phone && item.kind === 'image' && item.status === 'ok' && (
+      {!phone && ['image', 'video', 'pdf'].includes(item.kind) && item.status === 'ok' && (
         <button
           type="button"
           onClick={() => useFocusStore.getState().open(item.id)}
@@ -181,6 +182,7 @@ export function DetailsPanel({
             borderRadius: 'var(--radius-sm)',
             overflow: 'hidden',
             aspectRatio: '4 / 3',
+            flexShrink: 0, // or it gives up all its height when the fields need more room
             background: 'var(--surface-2)',
           }}
         >
@@ -238,6 +240,7 @@ export function DetailsPanel({
       {isMediaItem(item) && (
         <Field label={en.series.title}>
           <SeriesField key={item.id} platform={platform} items={[item]} />
+          <InSameSeries platform={platform} item={item} />
         </Field>
       )}
 

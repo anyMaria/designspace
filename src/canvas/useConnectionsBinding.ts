@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine, ShowAllHub } from './Engine';
+import { useSeriesOfParts } from '@/features/series/useSeries';
 import { pageConnections } from '@/lib/pages';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useTermStore } from '@/state/termStore';
@@ -32,6 +33,7 @@ export function useConnectionsBinding(engine: Engine | null): void {
   const itemTerms = useTermStore((s) => s.itemTerms);
   const terms = useTermStore((s) => s.terms);
   const connections = useManualConnectionsStore((s) => s.connections);
+  const seriesOfPart = useSeriesOfParts();
   const activeCriteria = useConnectionsUiStore((s) => s.activeCriteria);
   const minStrength = useConnectionsUiStore((s) => s.minStrength);
   const mode = useConnectionsUiStore((s) => s.mode);
@@ -54,11 +56,14 @@ export function useConnectionsBinding(engine: Engine | null): void {
 
   const index = useMemo(
     () =>
-      buildConnectionIndex(items.values(), itemTerms, terms, [
-        ...connections.values(),
-        ...pageConnections(items.values()),
-      ]),
-    [items, itemTerms, terms, connections],
+      buildConnectionIndex(
+        items.values(),
+        itemTerms,
+        terms,
+        [...connections.values(), ...pageConnections(items.values())],
+        seriesOfPart,
+      ),
+    [items, itemTerms, terms, connections, seriesOfPart],
   );
 
   useEffect(() => {

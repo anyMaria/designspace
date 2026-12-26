@@ -15,7 +15,12 @@ import { resumePendingVideoIngest } from '@/workers/videoIngestQueue';
 import { resumePendingPdfIngest } from '@/workers/pdfIngestQueue';
 import { resumePendingFontIngest } from '@/workers/fontIngestQueue';
 import { resumePendingLinkIngest } from '@/features/import/importLink';
-import { offerOldLinks, resumeDownloads } from '@/features/downloads/getFiles';
+import {
+  keepTryingWhatWaited,
+  offerOldLinks,
+  resumeDownloads,
+} from '@/features/downloads/getFiles';
+import { putPageIconsRight } from '@/features/downloads/pageIcons';
 import { offerLinkPictureLookup } from '@/features/import/linkPicture';
 import { loadSettings } from '@/state/loadSettings';
 import { loadMachineSettings, startMachineSettingsPersistence } from '@/state/loadMachineSettings';
@@ -153,7 +158,9 @@ export function App() {
         void purgeExpiredTrash(platform);
         void offerLinkPictureLookup(platform);
         void maybeBackupAtStartup(platform);
-        void resumeDownloads(platform);
+        void putPageIconsRight(platform)
+          .then(() => resumeDownloads(platform))
+          .then(() => keepTryingWhatWaited(platform));
         offerOldLinks(platform);
         void startSync(platform);
         if (platform.kind === 'tauri' && useUiStore.getState().startFullscreen)

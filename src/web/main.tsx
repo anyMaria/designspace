@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@/design/global.css';
+import { ErrorBoundary } from '@/app/ErrorBoundary';
 import { installPageZoomGuard } from '@/app/pageZoomGuard';
 import { WebApp } from './WebApp';
 
@@ -11,6 +12,8 @@ installPageZoomGuard();
 
 createRoot(root).render(
   <StrictMode>
-    <WebApp />
+    <ErrorBoundary>
+      <WebApp />
+    </ErrorBoundary>
   </StrictMode>,
 );

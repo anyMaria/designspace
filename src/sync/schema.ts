@@ -64,6 +64,8 @@ export const SYNC_TABLES: SyncTable[] = [
     fields: {
       name: ['name'],
       color: ['color'],
+      icon: ['icon'],
+      cover_id: ['cover_id'],
       sort: ['sort'],
       updated_at: ['updated_at'],
       deleted_at: ['deleted_at'],
@@ -110,6 +112,7 @@ export const SYNC_TABLES: SyncTable[] = [
       part_id: ['part_id'],
       notebook_id: ['notebook_id'],
       page_sort: ['page_sort'],
+      icon: ['icon'],
     },
     parents: [
       { column: 'origin_board_id', table: 'boards', whenMissing: 'null' },

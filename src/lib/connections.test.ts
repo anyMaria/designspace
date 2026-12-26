@@ -191,6 +191,7 @@ describe('formatSharedTooltip', () => {
     tag: 'Tags',
     color: 'Color',
     manual: 'My connections',
+    series: 'Series',
   };
 
   it('resolves facet term ids to names and joins multiple criteria', () => {

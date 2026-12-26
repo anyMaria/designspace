@@ -30,19 +30,21 @@ test('Export → Selection renders just the selected items', async ({ page }) =>
   await page.goto('/?seed=demo');
   await page.waitForTimeout(2500);
 
-  // Select two items with a shift-click, then export with "Selection".
+  // Select two items with a shift-click, then export with "Selection". The panel on the right would
+  // be over the second one.
+  await page.keyboard.press('l');
   const canvas = page.locator('canvas').first();
   const box = await canvas.boundingBox();
   if (!box) throw new Error('canvas not found');
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.click(box.x + box.width / 2 + 20, box.y + box.height / 2 + 20);
   await page.keyboard.down('Shift');
-  await page.mouse.click(box.x + box.width / 2 + 330, box.y + box.height / 2);
+  await page.mouse.click(box.x + box.width / 2 + 420, box.y + box.height / 2 + 20);
   await page.keyboard.up('Shift');
   await page.mouse.move(box.x + 5, box.y + box.height - 5);
 
   await page.getByRole('button', { name: 'Export…' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Export' });
-  await expect(dialog.getByRole('tab', { name: /^Selection \(\d+\)$/ })).toHaveAttribute(
+  await expect(dialog.getByRole('tab', { name: 'Selection (2)' })).toHaveAttribute(
     'aria-selected',
     'true',
   );

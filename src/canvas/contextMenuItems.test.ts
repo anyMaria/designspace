@@ -80,11 +80,25 @@ describe('contextMenuItemIds', () => {
       'note-color-ink',
       'bring-to-front',
       'send-to-back',
+      'note-to-notebook',
       'move-to-trash',
     ]);
     expect(contextMenuItemIds([note('a'), note('b')], ctx)).not.toContain('edit-note');
     expect(one).not.toContain('create-board');
     expect(one).not.toContain('connect-to');
+  });
+
+  it('a page can be opened, and put back in its notebook', () => {
+    const page = (id: string) => item({ id, kind: 'note', filePath: null, notebookId: 'n' });
+    expect(contextMenuItemIds([page('a')], ctx)).toEqual([
+      'open-page',
+      'back-to-notebook',
+      'bring-to-front',
+      'send-to-back',
+      'move-to-trash',
+    ]);
+    const note = item({ id: 'b', kind: 'note', filePath: null });
+    expect(contextMenuItemIds([page('a'), note], ctx)).not.toContain('note-to-notebook');
   });
 
   it('create board, trash and stacking always; remove-from-board only on a board', () => {

@@ -387,7 +387,9 @@ const FIELD_COLUMNS = {
   color: 'color',
   partId: 'part_id',
   notebookId: 'notebook_id',
+  originBoardId: 'origin_board_id',
   pageSort: 'page_sort',
+  icon: 'icon',
 } as const;
 
 type ItemFieldKey = keyof typeof FIELD_COLUMNS;

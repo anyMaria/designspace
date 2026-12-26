@@ -1,4 +1,5 @@
 import { indexSeries, stacksOf, type SeriesIndex } from '@/lib/series';
+import { useConnectionsUiStore } from '@/state/connectionsUiStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { usePlaygroundStore } from '@/state/playgroundStore';
 import type { Item, Series, SeriesPart } from '@/state/types';
@@ -27,6 +28,12 @@ export function currentSeriesIndex(
   return last.index;
 }
 
+/** Connections are shown for series: then every part is on the Library map by itself. */
+export function areSeriesUnfolded(): boolean {
+  const { mode, activeCriteria } = useConnectionsUiStore.getState();
+  return mode !== 'off' && activeCriteria.includes('series');
+}
+
 /** On a board the parts carry their number. On the Library map a series is one stack. */
 export function seriesOnMap(): SeriesOnMap {
   const { series, series_parts } = usePlaygroundStore.getState();
@@ -43,7 +50,7 @@ export function seriesOnMap(): SeriesOnMap {
     });
   }
   const [first] = placements.values();
-  if (first?.boardId === libraryBoardId)
+  if (first?.boardId === libraryBoardId && !areSeriesUnfolded())
     for (const stack of stacksOf(index, series, placements)) {
       stacks.set(stack.coverId, stack.ids.slice(1));
       badges.set(stack.coverId, en.series.stack(stack.name, stack.count));

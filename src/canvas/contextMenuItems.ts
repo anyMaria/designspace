@@ -30,6 +30,9 @@ export type ContextMenuItemId =
   | 'add-to-type-collection'
   | 'remove-from-type-collection'
   | 'edit-note'
+  | 'open-page'
+  | 'back-to-notebook'
+  | 'note-to-notebook'
   | 'link-change-picture'
   | 'link-try-again'
   | 'video-thumbnail'
@@ -85,11 +88,18 @@ export function contextMenuItemIds(
   },
 ): ContextMenuItemId[] {
   const ids: ContextMenuItemId[] = [];
+  // A page only visits the map: it stays in its notebook, and can go back there.
+  if (items.length > 0 && items.every(isPage)) {
+    if (items.length === 1) ids.push('open-page');
+    ids.push('back-to-notebook', 'bring-to-front', 'send-to-back', 'move-to-trash');
+    return ids;
+  }
   // Notes are written, not collected: a short menu of their own.
   if (items.length > 0 && items.every((i) => i.kind === 'note')) {
     if (items.length === 1) ids.push('edit-note');
     ids.push(...noteColorNames.map((c): ContextMenuItemId => `note-color-${c}`));
     ids.push('bring-to-front', 'send-to-back');
+    if (!items.some(isPage)) ids.push('note-to-notebook');
     ids.push(...scopeEntries(items, ctx.onBoard), 'move-to-trash');
     return ids;
   }

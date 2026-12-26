@@ -15,7 +15,12 @@ export const LibraryItemNode = Node.create({
   group: 'block',
   atom: true,
   draggable: true,
-  addAttributes: () => ({ itemId: { default: '' }, size: { default: 'medium' } }),
+  addAttributes: () => ({
+    itemId: { default: '' },
+    size: { default: 'medium' },
+    /** It was an @ link before: which text beside it belongs to the same sentence. */
+    sentence: { default: null, rendered: false },
+  }),
   parseHTML: () => [{ tag: 'div[data-library-item]' }],
   renderHTML: ({ HTMLAttributes }) => [
     'div',

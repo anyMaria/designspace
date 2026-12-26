@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
-import { Maximize, Maximize2, Minimize2, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { AtSign, Maximize, Maximize2, Minimize2, Play, RotateCcw, Trash2 } from 'lucide-react';
 import type { Platform } from '@/platform/types';
 import { createRestoreItemCommand } from '@/commands/itemCommands';
 import { useHistoryStore } from '@/commands/history';
@@ -11,7 +11,9 @@ import type { ItemSize } from '@/lib/tiptap/pageNodes';
 import { useLibraryStore } from '@/state/libraryStore';
 import type { Item } from '@/state/types';
 import { en } from '@/i18n/en';
+import { showAsLink } from './itemFormat';
 import { openItem } from './openItem';
+import { pageName } from './pageName';
 
 const t = en.notebook;
 
@@ -81,6 +83,8 @@ export function LibraryItemView({
   updateAttributes,
   deleteNode,
   extension,
+  editor,
+  getPos,
 }: ReactNodeViewProps) {
   const { platform } = extension.options as { platform: Platform };
   const id = String(node.attrs.itemId);
@@ -155,6 +159,14 @@ export function LibraryItemView({
             />
           </>
         )}
+        <IconButton
+          icon={<AtSign size={16} />}
+          label={t.showAsLink}
+          onClick={() => {
+            const pos = getPos();
+            if (pos !== undefined) showAsLink(editor, pos, pageName(item));
+          }}
+        />
         <IconButton icon={<Trash2 size={16} />} label={t.takeOff} onClick={deleteNode} />
       </span>
     </NodeViewWrapper>

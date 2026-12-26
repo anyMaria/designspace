@@ -4,7 +4,13 @@ import type { Item, Placement } from '@/state/types';
 import type { Platform } from '@/platform/types';
 import type { ItemCard } from './Engine';
 import { noteColors, type NoteColor } from '@/design/tokens';
-import { isPage } from '@/lib/pages';
+import { isPage, itemsOnPage } from '@/lib/pages';
+import { linkState } from '@/lib/stillLink';
+import { coverNumber } from '@/features/notebook/coverColor';
+import { pageName } from '@/features/notebook/pageName';
+import { useLibraryStore } from '@/state/libraryStore';
+import { usePlaygroundStore } from '@/state/playgroundStore';
+import type { PageSpec } from './decor/pageDecor';
 import { noteBodyToTaggedText } from '@/lib/noteTagged';
 import { en } from '@/i18n/en';
 
@@ -25,12 +31,36 @@ function safeDomain(url: string | null | undefined): string | null {
   }
 }
 
-/** A page can be long; a card shows its beginning. */
-const PAGE_CARD_LINES = 40;
-function pageCardText(page: Item): string {
-  const text = noteBodyToTaggedText(page.body).split('\n').slice(0, PAGE_CARD_LINES).join('\n');
-  return `<b>${page.title || en.notebook.untitled}</b>\n${text}`;
+const PAGE_TEXT = 400;
+
+/** What the small preview of a notebook page shows. */
+function pageSpec(page: Item, platform: Platform): PageSpec {
+  const { items } = useLibraryStore.getState();
+  const picture = itemsOnPage(page.body)
+    .map((id) => items.get(id))
+    .find(
+      (i) =>
+        i &&
+        !i.deletedAt &&
+        i.status === 'ok' &&
+        (['image', 'video', 'pdf'].includes(i.kind) || (i.kind === 'link' && !!i.coverPath)),
+    );
+  const notebook = usePlaygroundStore.getState().notebooks.get(page.notebookId ?? '');
+  const title = pageName(page);
+  const text = (page.bodyText ?? '').replace(/\s+/g, ' ').trim();
+  return {
+    title,
+    icon: page.icon ?? null,
+    text: (page.title ? text : text.slice(title.length)).trim().slice(0, PAGE_TEXT),
+    picture: picture ? thumbUrl(platform, picture, 512) : null,
+    notebook: notebook?.name ?? '',
+    notebookColor: coverNumber(notebook?.color ?? ''),
+  };
 }
+
+/** Its files are on their way: here, or on the PC. */
+const waitingText = (platform: Platform): string =>
+  platform.kind === 'web' ? en.downloads.waiting : en.downloads.converting;
 
 /** Maps a library Item + its Placement to the canvas engine's `ItemCard` — §4.6. Thumbnails
  * are only requested once ingest has produced them (`status === 'ok'`); before that the card
@@ -83,7 +113,8 @@ export function itemToCard(
       dominantColor,
       thumbUrl128: null,
       thumbUrl512: null,
-      noteText: isPage(item) ? pageCardText(item) : noteBodyToTaggedText(item.body),
+      noteText: isPage(item) ? null : noteBodyToTaggedText(item.body),
+      page: isPage(item) ? pageSpec(item, platform) : null,
       durationMs: null,
       videoUrl: null,
       pageCount: null,
@@ -126,6 +157,7 @@ export function itemToCard(
     const hasCover = !!item.coverPath;
     const dominantColor = item.palette?.[0]?.hex ? hexToInt(item.palette[0].hex) : FALLBACK_COLOR;
     const thumbReady = item.status === 'ok' && hasCover;
+    const state = linkState(item);
     return {
       id: item.id,
       x: placement.x,
@@ -150,6 +182,7 @@ export function itemToCard(
           ]
             .filter(Boolean)
             .join('\n'),
+      stillLink: state && (state === 'link' ? en.downloads.isLink : waitingText(platform)),
       durationMs: null,
       videoUrl: null,
       pageCount: null,

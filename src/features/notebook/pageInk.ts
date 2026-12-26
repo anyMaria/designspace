@@ -71,6 +71,23 @@ export function attachPageInk(
   const pan = new Map<number, number>();
   let frame = 0;
 
+  /** While a tool is chosen the page can't be typed on: an iPad turns what the Pencil writes over a
+   * text field into typed text, and only fields that can't be changed are left alone. A line that is
+   * being written is finished first. */
+  let locked = false;
+  function lock(): void {
+    const should = ui().pageTool !== null;
+    if (should === locked || active || editor.isDestroyed) return;
+    locked = should;
+    const field = document.activeElement;
+    if (should && field instanceof HTMLElement && scroll.contains(field)) field.blur();
+    editor.setEditable(!should, false);
+    const title = titleField();
+    if (title) title.readOnly = should;
+  }
+  const titleField = () => scroll.querySelector<HTMLInputElement>('.ds-page__title');
+  const stopLocking = useInkUiStore.subscribe(lock);
+
   // ------------------------------------------------------------------------------- Measuring
 
   const column = (): DOMRect => editor.view.dom.getBoundingClientRect();
@@ -257,6 +274,7 @@ export function attachPageInk(
     action = null;
     active = null;
     useErasing.setState({ shown: new Map() });
+    lock();
     redraw();
   }
 
@@ -281,6 +299,8 @@ export function attachPageInk(
   /** A tap that is not on a drawing puts the text cursor there. */
   function typeAt(left: number, top: number): void {
     ui().setPageTool(null);
+    const title = titleField();
+    if (title?.contains(document.elementFromPoint(left, top))) return title.focus();
     const { view, state } = editor;
     const box = view.dom.lastElementChild?.getBoundingClientRect();
     const at = view.posAtCoords({ left, top });
@@ -310,7 +330,8 @@ export function attachPageInk(
   }
 
   function onDown(e: PointerEvent): void {
-    if ((e.target as Element).closest(NOT_PAPER)) return;
+    const field = (e.target as Element).closest(NOT_PAPER);
+    if (field && !(locked && field === titleField())) return;
     const isTouch = e.pointerType === 'touch';
     if (e.pointerType === 'pen') lastPen = performance.now();
     if (isTouch && (active?.type === 'pen' || performance.now() - lastPen < PALM_MS)) {
@@ -375,7 +396,13 @@ export function attachPageInk(
   /** Safari scrolls, chooses text and turns handwriting into typed text with the Pencil, unless the
    * touch itself is stopped. */
   function onTouch(e: TouchEvent): void {
-    if ((active || palms.size > 0 || pan.size > 0) && e.cancelable) e.preventDefault();
+    const isPencil =
+      locked &&
+      [...e.changedTouches].some(
+        (t) => (t as Touch & { touchType?: string }).touchType === 'stylus',
+      ) &&
+      !(e.target as Element).closest('button, a, .ds-page-item');
+    if ((active || palms.size > 0 || pan.size > 0 || isPencil) && e.cancelable) e.preventDefault();
   }
   function onMenu(e: Event): void {
     if (active) e.preventDefault();
@@ -391,7 +418,9 @@ export function attachPageInk(
   scroll.addEventListener('touchmove', onTouch, { capture: true, passive: false });
   scroll.addEventListener('scroll', redraw);
   return () => {
+    stopLocking();
     stopAction();
+    if (locked && !editor.isDestroyed) editor.setEditable(true, false);
     cancelAnimationFrame(frame);
     scroll.removeEventListener('pointerdown', onDown, capture);
     scroll.removeEventListener('pointermove', onMove, capture);

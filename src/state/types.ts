@@ -66,6 +66,8 @@ export interface Item {
   partId?: string | null;
   notebookId?: string | null;
   pageSort?: number | null;
+  /** An emoji in front of a page's title (migration 010). */
+  icon?: string | null;
   /** §2.4/§5.2 video fields (M5). `durationMs` is the whole clip; `posterMs` is the cover-frame
    * timestamp — automatic on import, changeable via "Set cover frame". Optional for the same
    * pre-M5 `Item`-literal reason `body`/`color` above are. */
@@ -261,7 +263,12 @@ export interface SeriesPart {
 export interface Notebook {
   id: string;
   name: string;
+  /** Of its cover: the name of a note colour, or `#rrggbb`. */
   color: string;
+  /** An emoji on its cover. */
+  icon: string | null;
+  /** The picture on its cover: an item of the library, or one that is only in this notebook. */
+  coverId: string | null;
   sort: number;
   createdAt: string;
   updatedAt: string;

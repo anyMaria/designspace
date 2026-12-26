@@ -7,6 +7,8 @@ import { drawPalette, paletteDrawKey } from './decor/paletteDecor';
 import { drawFontCollection, fontCollectionDrawKey } from './decor/fontCollectionDecor';
 import { CRITERION_COLOR } from './criterionColor';
 import { drawNotePaper, notePaperKey } from './decor/noteDecor';
+import { drawPage, pageDrawKey, type PageSpec } from './decor/pageDecor';
+import { drawLinkFrame } from './linkFrame';
 import { paletteCellAt } from '@/lib/palette';
 import { drawRelatedOutlines, type RelatedOutlineEntry } from '@/canvas/relatedOutline';
 import { clipSegmentToBoxes, distanceToSegment, edgePoint } from '@/lib/lineAnchors';
@@ -120,6 +122,10 @@ export interface ItemCard {
   badge?: string | null;
   /** Patch 4 · 2: the first item of a series, drawn as a stack. The ids of the ones behind it. */
   stacked?: string[] | null;
+  /** A notebook page, drawn as a small preview by `decor/pageDecor.ts`. */
+  page?: PageSpec | null;
+  /** Set on a link whose video or pictures are not here: what its badge says. */
+  stillLink?: string | null;
 }
 
 interface EngineEvents {
@@ -279,6 +285,8 @@ export class Engine {
   private decor = new Map<string, Container>();
   private decorKey = new Map<string, string>();
   private stacks = new Map<string, Graphics>();
+  /** The dashed lines around what is still a link. */
+  private linkFrames = new Map<string, Graphics>();
   /** Item behind a stack → the item that is shown for it. */
   private standIns = new Map<string, string>();
   /** A note's text is clipped to its paper by this mask (a child of its decor container). */
@@ -533,6 +541,8 @@ export class Engine {
         this.favBadges.delete(id);
         this.stacks.get(id)?.destroy();
         this.stacks.delete(id);
+        this.linkFrames.get(id)?.destroy();
+        this.linkFrames.delete(id);
       }
     }
     for (const card of cards) {
@@ -603,7 +613,14 @@ export class Engine {
     const resolution = (window.devicePixelRatio || 1) * this.textResolutionStep;
     for (const label of this.noteLabels.values()) label.resolution = resolution;
     for (const badge of this.cornerBadges.values()) badge.resolution = resolution;
+    for (const [id, decor] of this.decor) if (this.cards.get(id)?.page) this.sharpenPage(decor);
     this.scheduleFrame();
+  }
+
+  private sharpenPage(decor: Container): void {
+    const resolution = (window.devicePixelRatio || 1) * this.textResolutionStep;
+    for (const part of decor.children.flatMap((c) => c.children))
+      if (part instanceof Text) part.resolution = resolution;
   }
 
   /** Whether this card draws itself through a decor container instead of its sprite. */
@@ -649,11 +666,33 @@ export class Engine {
     behind.zIndex = card.z - 0.25;
   }
 
+  private syncLinkFrame(card: ItemCard): void {
+    let frame = this.linkFrames.get(card.id);
+    if (!card.stillLink) {
+      frame?.destroy();
+      this.linkFrames.delete(card.id);
+      return;
+    }
+    if (!frame) {
+      frame = new Graphics();
+      frame.eventMode = 'none';
+      frame.visible = false; // `cullItems` decides
+      this.itemsLayer?.addChild(frame);
+      this.linkFrames.set(card.id, frame);
+    }
+    const size = `${card.w}x${card.h}`;
+    if (frame.label !== size) drawLinkFrame(frame, card);
+    frame.label = size;
+    frame.position.set(card.x, card.y);
+    frame.zIndex = card.z + 0.4;
+  }
+
   /** Creates/moves/redraws/removes the decor of a self-drawn card. Position and z are cheap; the
    * contents are redrawn only when `paletteDrawKey` changes (colours, size, name, labels on/off). */
   private syncDecor(card: ItemCard): void {
     if (!this.itemsLayer) return;
     this.syncStack(card);
+    this.syncLinkFrame(card);
     if (!this.isSelfDrawn(card)) {
       this.removeDecor(card.id);
       return;
@@ -673,6 +712,15 @@ export class Engine {
     }
     decor.position.set(card.x, card.y);
     decor.zIndex = card.z;
+    if (card.page) {
+      const key = pageDrawKey(card, card.page);
+      if (this.decorKey.get(card.id) !== key) {
+        drawPage(decor, card, card.page, () => this.scheduleFrame());
+        this.decorKey.set(card.id, key);
+        this.sharpenPage(decor);
+      }
+      return;
+    }
     if (card.kind === 'note') {
       const color = card.noteColor ?? 'cream';
       const key = notePaperKey(card, color);
@@ -717,8 +765,10 @@ export class Engine {
   private syncNoteLabel(card: ItemCard): void {
     if (!this.itemsLayer) return;
     this.syncDecor(card);
+    this.syncCornerBadge(card);
+    this.syncFavoriteBadge(card);
     const wantsLabel =
-      card.kind === 'note' ||
+      (card.kind === 'note' && !card.page) ||
       ((card.kind === 'video' ||
         card.kind === 'pdf' ||
         card.kind === 'font' ||
@@ -769,8 +819,6 @@ export class Engine {
     }
     const label = this.noteLabels.get(card.id);
     if (label) label.mask = isNote ? (this.noteMasks.get(card.id) ?? null) : null;
-    this.syncCornerBadge(card);
-    this.syncFavoriteBadge(card);
   }
 
   private favoriteBadgeShown(id: string): boolean {
@@ -810,7 +858,7 @@ export class Engine {
         : card.kind === 'pdf' && card.pageCount !== null
           ? `PDF · ${card.pageCount}p`
           : null;
-    const text = [card.badge, own].filter(Boolean).join('  ') || null;
+    const text = [card.badge, card.stillLink, own].filter(Boolean).join('  ') || null;
     if (text === null) {
       const stale = this.cornerBadges.get(card.id);
       if (stale) {
@@ -829,7 +877,13 @@ export class Engine {
     } else {
       const badge = new Text({
         text,
-        style: uiTextStyle({ fontSize: NOTE_TEXT_FONT_SIZE_WORLD, fill: 0xffffff }),
+        style: uiTextStyle({
+          fontSize: NOTE_TEXT_FONT_SIZE_WORLD,
+          fontWeight: '700',
+          fill: 0xffffff,
+          // Readable on a light picture too.
+          stroke: { color: colors.canvas, width: 4, join: 'round' },
+        }),
         anchor: { x: 1, y: 1 },
       });
       badge.position.set(x, y);
@@ -952,6 +1006,8 @@ export class Engine {
     if (fav) fn(fav);
     const behind = this.stacks.get(id);
     if (behind) fn(behind);
+    const frame = this.linkFrames.get(id);
+    if (frame) fn(frame);
   }
 
   private setCardAlpha(id: string, alpha: number): void {
@@ -1045,6 +1101,8 @@ export class Engine {
     this.favBadges.clear();
     for (const behind of this.stacks.values()) behind.destroy();
     this.stacks.clear();
+    for (const frame of this.linkFrames.values()) frame.destroy();
+    this.linkFrames.clear();
     this.standIns.clear();
     this.cards.clear();
     this.itemIndex.clear();
@@ -2246,6 +2304,8 @@ export class Engine {
         if (decor) decor.visible = false;
         const behind = this.stacks.get(id);
         if (behind) behind.visible = false;
+        const frame = this.linkFrames.get(id);
+        if (frame) frame.visible = false;
       }
     }
     const hiddenBySearch = (id: string) =>
@@ -2266,6 +2326,8 @@ export class Engine {
       if (fav) fav.visible = !hidden && this.favoriteBadgeShown(id);
       const behind = this.stacks.get(id);
       if (behind) behind.visible = !hidden;
+      const frame = this.linkFrames.get(id);
+      if (frame) frame.visible = !hidden;
       if (selfDrawn) {
         this.syncDecor(card); // zoom may have crossed the hex-label threshold
         const decor = this.decor.get(id);

@@ -299,13 +299,33 @@ fn ids(packages: &[&Value]) -> Vec<String> {
         .collect()
 }
 
-fn status_of(grabbed: &[&Value], downloads: &[&Value], collecting: bool) -> JdStatus {
+/// `links`: what is inside the downloads that are not finished.
+fn status_of(
+    grabbed: &[&Value],
+    downloads: &[&Value],
+    links: &[&Value],
+    collecting: bool,
+) -> JdStatus {
     let sum = |list: &[&Value], field: &str| list.iter().filter_map(|p| p[field].as_u64()).sum();
     let text = |p: &Value, field: &str| {
         let text = p[field].as_str().map(str::trim).unwrap_or("");
         (!text.is_empty()).then(|| text.to_string())
     };
     let finished = |p: &&Value| p["finished"].as_bool() == Some(true);
+    // A video comes with subtitles, sound and a preview picture. Nobody waits for those, and one of
+    // them failing is no reason to do without the video.
+    let names = links.iter().filter_map(|l| l["name"].as_str());
+    let kept = pick_files(names.map(PathBuf::from).collect());
+    let missing: Vec<&&Value> = links
+        .iter()
+        .filter(|l| !finished(l))
+        .filter(|l| {
+            l["name"]
+                .as_str()
+                .is_some_and(|name| kept.iter().any(|k| k == Path::new(name)))
+        })
+        .collect();
+    let given_up = |l: &&&Value| l["skipped"].as_bool() == Some(true);
     // Links of one page can move over one after the other: done means none is left behind.
     let phase = if !grabbed.is_empty() {
         let all: u64 = sum(grabbed, "childCount");
@@ -321,8 +341,10 @@ fn status_of(grabbed: &[&Value], downloads: &[&Value], collecting: bool) -> JdSt
         } else {
             "empty"
         }
-    } else if downloads.iter().all(finished) {
+    } else if downloads.iter().all(finished) || (!kept.is_empty() && missing.is_empty()) {
         "finished"
+    } else if !missing.is_empty() && missing.iter().all(given_up) {
+        "offline"
     } else {
         "downloading"
     };
@@ -333,10 +355,12 @@ fn status_of(grabbed: &[&Value], downloads: &[&Value], collecting: bool) -> JdSt
             total: sum(downloads, "bytesTotal"),
         },
         collecting,
-        note: downloads
-            .iter()
-            .find(|p| !finished(p))
-            .and_then(|p| text(p, "status")),
+        note: missing.iter().find_map(|l| text(l, "status")).or_else(|| {
+            downloads
+                .iter()
+                .find(|p| !finished(p))
+                .and_then(|p| text(p, "status"))
+        }),
         caption: downloads.iter().find_map(|p| text(p, "comment")),
     }
 }
@@ -378,6 +402,15 @@ impl JDownloader<'_> {
         self.call("/downloadsV2/queryPackages", &[query]).await
     }
 
+    /// The files of these downloads, one by one.
+    async fn inside(&self, packages: &[i64]) -> AppResult<Value> {
+        let query = json!({
+            "packageUUIDs": packages, "finished": true, "skipped": true, "status": true,
+            "maxResults": -1, "startAt": 0,
+        });
+        self.call("/downloadsV2/queryLinks", &[query]).await
+    }
+
     /// How far each job is. One question for all of them: with a list of links, asking for each
     /// would be more than the service takes.
     async fn statuses(&self, jobs: &[String]) -> AppResult<HashMap<String, JdStatus>> {
@@ -389,11 +422,28 @@ impl JDownloader<'_> {
             == Some(true);
         let grabbed = self.grabbed().await?;
         let downloads = self.downloads().await?;
+        let unfinished: Vec<i64> = jobs
+            .iter()
+            .flat_map(|job| of_job(&downloads, job))
+            .filter(|p| p["finished"].as_bool() != Some(true))
+            .filter_map(|p| p["uuid"].as_i64())
+            .collect();
+        let links = if unfinished.is_empty() {
+            Value::Null
+        } else {
+            self.inside(&unfinished).await?
+        };
         Ok(jobs
             .iter()
             .map(|job| {
-                let status =
-                    status_of(&of_job(&grabbed, job), &of_job(&downloads, job), collecting);
+                let downloads = of_job(&downloads, job);
+                let links: Vec<&Value> = links
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|l| downloads.iter().any(|p| p["uuid"] == l["packageUUID"]))
+                    .collect();
+                let status = status_of(&of_job(&grabbed, job), &downloads, &links, collecting);
                 (job.clone(), status)
             })
             .collect())
@@ -488,6 +538,22 @@ fn pick_files(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
         .collect();
     paths.retain(|p| !is_image(p) || !videos.contains(&name(p)));
     paths
+}
+
+/// Pages have small pictures of their own: the site's icon, buttons, faces. The pictures of a post
+/// are never this small.
+const SMALLEST_PICTURE: usize = 320;
+
+/// JDownloader takes a page it doesn't know apart, and then comes back with its icons.
+fn is_page_icon(path: &Path) -> bool {
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    match extension.to_ascii_lowercase().as_str() {
+        "svg" | "ico" => true,
+        ext if IMAGE_EXTENSIONS.contains(&ext) => {
+            imagesize::size(path).is_ok_and(|s| s.width.max(s.height) < SMALLEST_PICTURE)
+        }
+        _ => false,
+    }
 }
 
 fn files_in(dir: &Path) -> AppResult<Vec<PathBuf>> {
@@ -638,6 +704,7 @@ pub async fn jd_collect(
     let dir = job_dir(&app, &job)?;
     pick_files(files_in(&dir)?)
         .iter()
+        .filter(|path| !is_page_icon(path))
         .map(|path| {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             bring_in(&state, path, &name)
@@ -815,6 +882,12 @@ mod tests {
                 { "uuid": 2, "saveTo": format!("C:\\x\\{JOB}"), "bytesLoaded": 5, "bytesTotal": 10, "status": "Account needed" },
             ]),
         );
+        answers(
+            &server,
+            &jd,
+            "/downloadsV2/queryLinks",
+            json!([{ "uuid": 3, "packageUUID": 2, "name": "clip.mp4", "status": "Account needed" }]),
+        );
         let jobs = [JOB.to_string()];
         let status = jd.statuses(&jobs).await.unwrap().remove(JOB).unwrap();
         assert_eq!(status.phase, "downloading");
@@ -844,12 +917,52 @@ mod tests {
     fn knows_when_nothing_can_be_had() {
         let gone = json!({ "childCount": 2, "availableOfflineCount": 2 });
         let some = json!({ "childCount": 2, "availableOfflineCount": 1 });
-        assert_eq!(status_of(&[&gone], &[], false).phase, "offline");
-        assert_eq!(status_of(&[&some], &[], false).phase, "found");
-        assert_eq!(status_of(&[], &[], true).phase, "searching");
+        assert_eq!(status_of(&[&gone], &[], &[], false).phase, "offline");
+        assert_eq!(status_of(&[&some], &[], &[], false).phase, "found");
+        assert_eq!(status_of(&[], &[], &[], true).phase, "searching");
         let done = json!({ "finished": true, "status": "Finished" });
-        assert_eq!(status_of(&[], &[&done], true).phase, "finished");
-        assert_eq!(status_of(&[], &[&done], true).note, None);
+        assert_eq!(status_of(&[], &[&done], &[], true).phase, "finished");
+        assert_eq!(status_of(&[], &[&done], &[], true).note, None);
+    }
+
+    #[test]
+    fn a_video_does_not_wait_for_what_comes_with_it() {
+        let package = json!({ "uuid": 1, "finished": false });
+        let link = |name: &str, finished: bool, skipped: bool, status: &str| json!({ "name": name, "finished": finished, "skipped": skipped, "status": status });
+        let status =
+            |links: &[Value]| status_of(&[], &[&package], &links.iter().collect::<Vec<_>>(), false);
+        let subtitles = link("Talk (en).srt", false, false, "Plugin outdated");
+        let picture = link("Talk (HQ).jpg", false, false, "");
+        let video = link("Talk (1080p).mp4", true, false, "Finished");
+        assert_eq!(
+            status(&[subtitles.clone(), picture.clone(), video]).phase,
+            "finished"
+        );
+        let coming = link("Talk (1080p).mp4", false, false, "");
+        assert_eq!(status(&[subtitles.clone(), coming]).phase, "downloading");
+        let refused = link("Talk (1080p).mp4", false, true, "FFmpeg missing");
+        let refused = status(&[subtitles, picture, refused]);
+        assert_eq!(refused.phase, "offline");
+        assert_eq!(refused.note.as_deref(), Some("FFmpeg missing"));
+    }
+
+    #[test]
+    fn leaves_the_icons_of_a_page_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = |name: &str, side: u32| {
+            let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+            bytes.extend(side.to_be_bytes());
+            bytes.extend(side.to_be_bytes());
+            bytes.extend([8, 6, 0, 0, 0, 0, 0, 0, 0]);
+            let path = dir.path().join(name);
+            fs::write(&path, bytes).unwrap();
+            path
+        };
+        assert!(is_page_icon(&png("favicon-32x32.png", 32)));
+        assert!(is_page_icon(&png("touch-icon.png", 180)));
+        assert!(!is_page_icon(&png("photo.png", 1080)));
+        assert!(is_page_icon(Path::new("logo.svg")));
+        assert!(!is_page_icon(Path::new("clip.mp4")));
     }
 
     #[tokio::test]

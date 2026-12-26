@@ -6,6 +6,7 @@ import { itemsOnPage, pageConnections, pagesByNotebook, withPageItems } from '@/
 import { useLibraryStore } from '@/state/libraryStore';
 import { loadPlayground, usePlaygroundStore } from '@/state/playgroundStore';
 import type { Item, Placement } from '@/state/types';
+import type { Platform } from '@/platform/types';
 import { dbPlatform, type DbPlatform } from '@/test/dbPlatform';
 import { useHistoryStore } from './history';
 import {
@@ -13,6 +14,7 @@ import {
   createCreatePageCommand,
   createMovePageCommand,
   createMovePageToCommand,
+  createNotesToNotebookCommand,
   createPutInNewNotebookCommand,
   createPutInNotebookCommand,
   createSavePageCommand,
@@ -167,11 +169,38 @@ describe('notebooks', () => {
         ],
       },
     );
+    addPicture('a', null);
     const p = await newPage(await newNotebook('Figma'), 'One', body);
-    const card = itemToCard(p, { itemId: p.id } as Placement, db.platform);
-    expect(card.noteText).toBe(
-      '<b>One</b>\n<b>Start</b>\n☑ Frame\n☐ Padding\n<b>Keys</b>\nShift A',
-    );
+    const cache = { url: (key: string) => key } as Platform['cache'];
+    const card = itemToCard(p, { itemId: p.id } as Placement, { ...db.platform, cache });
+    expect(card.noteText).toBeNull(); // drawn as a preview of its own
+    expect(card.page).toMatchObject({
+      title: 'One',
+      notebook: 'Figma',
+      picture: 't512/a',
+    });
+    expect(card.page?.text).toMatch(/^Start .*Frame.*Shift A$/);
     expect(noteBodyToPlainText(body)).toContain('Shift A');
+  });
+
+  it('takes a note from the map into the notebook that was used last, and back', async () => {
+    await newPage(await newNotebook('Old'), 'One');
+    db.run(`INSERT INTO items (id, kind, title, status, created_at, updated_at)
+            VALUES ('n', 'note', 'Idea', 'ok', '2026', '2026')`);
+    db.run(`INSERT INTO placements (board_id, item_id, x, y, w, h, z, added_at)
+            VALUES ('lib', 'n', 1, 2, 3, 4, 0, '2026')`);
+    db.open('lib');
+    const { command, notebook } = createNotesToNotebookCommand(db.platform, ['n'], 'lib');
+    expect(notebook.name).toBe('Old');
+    await run(command);
+    const pages = pagesByNotebook(
+      useLibraryStore.getState().items,
+      usePlaygroundStore.getState().notebooks,
+    ).get(notebook.id);
+    expect(pages?.map((p) => p.title)).toEqual(['One', 'Idea']);
+    expect(db.select(`SELECT * FROM placements WHERE item_id = 'n'`)).toEqual([]);
+    await undo();
+    expect(item('n').notebookId).toBeNull();
+    expect(db.select(`SELECT x FROM placements WHERE item_id = 'n'`)).toEqual([{ x: 1 }]);
   });
 });

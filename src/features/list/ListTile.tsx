@@ -4,6 +4,9 @@ import { ImageOff, Star } from 'lucide-react';
 import type { Platform } from '@/platform/types';
 import type { Item } from '@/state/types';
 import { noteColors, noteStyles, type NoteColor } from '@/design/tokens';
+import { pageName } from '@/features/notebook/pageName';
+import { isPage } from '@/lib/pages';
+import { linkState } from '@/lib/stillLink';
 import { swatchColorsOf } from '@/lib/palette';
 import { sourceDomain } from '@/lib/search';
 import { Thumb } from '@/design/components';
@@ -24,9 +27,21 @@ export function ListTile({
   /** Which preview: tiles on a phone are large for a 128-pixel one. */
   thumb?: 128 | 512;
 }) {
+  const link = linkState(item);
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
       <TileBody platform={platform} item={item} thumb={thumb} />
+      {link && (
+        <span className="ds-still-link">
+          <span>
+            {link === 'link'
+              ? en.downloads.isLink
+              : platform.kind === 'web'
+                ? en.downloads.waiting
+                : en.downloads.converting}
+          </span>
+        </span>
+      )}
       <span
         data-testid="kind-badge"
         title={kindLabelOf(item)}
@@ -95,6 +110,16 @@ function TileBody({ platform, item, thumb }: { platform: Platform; item: Item; t
       </div>
     );
   }
+
+  if (isPage(item))
+    return (
+      <div className="ds-tile-page">
+        <strong>
+          {item.icon} {pageName(item)}
+        </strong>
+        <span>{item.bodyText}</span>
+      </div>
+    );
 
   if (item.kind === 'note') {
     const name = (item.color as NoteColor | null) ?? 'cream';

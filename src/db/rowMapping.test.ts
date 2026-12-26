@@ -77,6 +77,7 @@ describe('rowToItem', () => {
     });
 
     expect(item).toEqual({
+      icon: null,
       id: 'i1',
       kind: 'image',
       title: 'Poster',

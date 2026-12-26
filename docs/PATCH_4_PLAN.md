@@ -165,3 +165,45 @@ What the owner asked for after a day with v0.25.0. Where it differs from parts 1
 5. Press Full screen, add details. Choose another thumbnail for a video. Press Finish.
 6. Find a link that was not converted. It says why, and Try again is under it.
 7. On the phone, press the convert button on a link. With Designspace and JDownloader open on the PC, it becomes the video.
+
+## 6. Third round (v0.29.0)
+
+Asked for on 2026-12-26, after trying v0.27 on the PC and the iPad.
+
+**Put right**
+- [x] **The picture at the top of the details is back.** It gave up its height when the fields under it needed more room.
+  Videos and PDFs have it too.
+- [x] **Part numbers, video lengths, page counts and stars are on the cards again.** They were only drawn on cards with text.
+- [x] **Links are no longer replaced by the icons of their page** (32 × 32 pictures with the same name). Links this happened to
+  come back once, by themselves, with Undo (`pageIcons.ts`).
+- [x] **The app doesn't go blank.** The map comes back when the graphics card takes it away, and a screen that fails has a button
+  to open it again.
+- [x] **Labels stay on the screen**, wherever the button is.
+- [x] **Writing by hand on an iPad isn't turned into typed text.** While a tool is chosen, the page can't be typed on.
+
+**Links**
+- [x] **What is still a link has a dashed line around it** and says so, on the map and in lists (`stillLink.ts`).
+- [x] **A video doesn't wait for its subtitles**, and JDownloader's own reason is shown when it fails.
+- [x] **Links wait for JDownloader.** When it was closed, they are tried again by themselves once it runs.
+
+**Series**
+- [x] **Series in the connections.** While it is on, every part is on the Library map by itself, with lines between them. It
+  doesn't count toward the three. The parts are also in the details of each item.
+
+**Notebook**
+- [x] **Covers:** a color, one of your own, or a picture from the library or the device. **All notebooks** shows them side by side.
+- [x] **Icons** (emoji) for notebooks and pages.
+- [x] **An @ reference can be the picture itself**, and a link again, back in its sentence.
+- [x] **A page on the map is a small preview** with its first picture. **Put back in the notebook** takes it off the map, and so
+  does Delete. A note on the map can move to the notebook.
+
+**Owner checks**
+1. Install on the PC first. Then choose covers and icons, on any device.
+2. Click a picture on the PC. Its preview is at the top of the details.
+3. Press the pencil button in the notebook on the iPad and write. It stays handwriting.
+4. Type @ and a name on a page. The small picture button beside the name puts the picture there. The @ button on the picture turns
+   it back into a link.
+5. Open Connections and turn on Series.
+6. Right-click a page on the map and choose Put back in the notebook.
+7. Share a YouTube link from the phone. With Designspace and JDownloader open on the PC, it becomes the video. If it stays a link,
+   the reason is in its details.

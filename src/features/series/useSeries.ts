@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { SeriesIndex } from '@/lib/series';
+import { seriesOfParts, type SeriesIndex } from '@/lib/series';
 import { useLibraryStore } from '@/state/libraryStore';
 import { usePlaygroundStore } from '@/state/playgroundStore';
 import type { Series } from '@/state/types';
@@ -10,6 +10,13 @@ export function useSeriesIndex(): SeriesIndex {
   const parts = usePlaygroundStore((s) => s.series_parts);
   const items = useLibraryStore((s) => s.items);
   return currentSeriesIndex(series, parts, items);
+}
+
+/** What connects the parts of every series, for `buildConnectionIndex`. */
+export function useSeriesOfParts(): Map<string, string> {
+  const series = usePlaygroundStore((s) => s.series);
+  const parts = usePlaygroundStore((s) => s.series_parts);
+  return useMemo(() => seriesOfParts(series, parts), [series, parts]);
 }
 
 /** Newest first, without the removed ones. */

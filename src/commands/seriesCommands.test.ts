@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { currentSeriesIndex, seriesOnMap } from '@/features/series/seriesOnMap';
 import { BUILT_IN_TEMPLATES } from '@/features/series/templates';
 import { itemsOfSeries } from '@/lib/series';
+import { useConnectionsUiStore } from '@/state/connectionsUiStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { loadPlayground, usePlaygroundStore } from '@/state/playgroundStore';
 import { useTermStore } from '@/state/termStore';
@@ -150,6 +151,11 @@ describe('series', () => {
     await makeSeries(['a', 'b']);
     expect(seriesOnMap().stacks).toEqual(new Map([['a', ['b']]]));
     expect(seriesOnMap().badges.get('a')).toBe('Hand poses · 2');
+    // While series are shown in the connections, every part is there by itself.
+    useConnectionsUiStore.getState().toggleCriterion('series');
+    expect(seriesOnMap().stacks.size).toBe(0);
+    expect(seriesOnMap().badges.get('b')).toBe('Part 2');
+    useConnectionsUiStore.getState().toggleCriterion('series');
     db.run(`UPDATE placements SET board_id = 'b'`);
     db.open('b');
     expect(seriesOnMap().stacks.size).toBe(0);

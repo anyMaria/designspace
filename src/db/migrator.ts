@@ -8,6 +8,7 @@ import migration006 from './migrations/006_sync.sql?raw';
 import migration007 from './migrations/007_playground.sql?raw';
 import migration008 from './migrations/008_ink_colors.sql?raw';
 import migration009 from './migrations/009_claude.sql?raw';
+import migration010 from './migrations/010_covers.sql?raw';
 
 export interface Migration {
   version: number;
@@ -27,6 +28,7 @@ export const migrations: Migration[] = [
   { version: 7, name: 'playground', sql: migration007 },
   { version: 8, name: 'ink_colors', sql: migration008 },
   { version: 9, name: 'claude', sql: migration009 },
+  { version: 10, name: 'covers', sql: migration010 },
 ];
 
 export const LATEST_SCHEMA_VERSION = Math.max(...migrations.map((m) => m.version));

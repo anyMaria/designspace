@@ -2,7 +2,7 @@ import { belongsHere } from '@/lib/boardScope';
 import { useEffect, useMemo } from 'react';
 import { useConnectionsUiStore } from '@/state/connectionsUiStore';
 import { criterionColors } from '@/design/tokens';
-import { connectionSummary, type Criterion } from '@/lib/connections';
+import { connectionSummary, CRITERION_ORDER, type Criterion } from '@/lib/connections';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useConnectionIndex } from './useConnectionIndex';
 import { Popover, Tabs } from '@/design/components';
@@ -11,8 +11,8 @@ import { useEscape } from '@/app/useEscape';
 
 const LIMIT_HIT_DISPLAY_MS = 2500;
 
-/** The 6 criteria (§2.10). */
-const POPOVER_CRITERIA: Criterion[] = ['type', 'vibe', 'movement', 'tag', 'color', 'manual'];
+/** The criteria (§2.10), and the series. */
+const POPOVER_CRITERIA = CRITERION_ORDER;
 
 const CRITERION_LABEL: Record<Criterion, string> = {
   type: en.connections.criterionType,
@@ -21,6 +21,7 @@ const CRITERION_LABEL: Record<Criterion, string> = {
   tag: en.connections.criterionTag,
   color: en.connections.criterionColor,
   manual: en.connections.criterionManual,
+  series: en.connections.criterionSeries,
 };
 
 /** `criterionColors` keys its facet colors as `tags`, not `tag` (it mirrors the DB's plural
@@ -33,6 +34,7 @@ const CRITERION_HEX: Record<Criterion, number> = {
   tag: criterionColors.tags,
   color: criterionColors.color,
   manual: criterionColors.manual,
+  series: criterionColors.series,
 };
 
 function hexToCss(hex: number): string {

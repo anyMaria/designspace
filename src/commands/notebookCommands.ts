@@ -2,17 +2,52 @@ import type { DbStatement, Platform } from '@/platform/types';
 import { noteColorNames } from '@/design/tokens';
 import { newId } from '@/lib/ids';
 import { emptyNoteBody, noteBodyToPlainText } from '@/lib/noteText';
-import { onlyOnPages, pagesByNotebook, withItems, withoutItems } from '@/lib/pages';
+import { isPage, onlyOnPages, pagesByNotebook, withItems, withoutItems } from '@/lib/pages';
 import { useLibraryStore } from '@/state/libraryStore';
 import { usePlaygroundStore } from '@/state/playgroundStore';
 import type { Item, Notebook } from '@/state/types';
 import { en } from '@/i18n/en';
+import { createRemoveFromBoardCommand } from './boardCommands';
 import { createCompositeCommand } from './composite';
 import { createBulkSetItemFieldCommand, createTrashCommand } from './itemCommands';
 import { added, createRowsCommand } from './rowCommands';
 import type { Command } from './types';
 
 const PUT = 'Add to a notebook';
+
+/** The notebook that was used last, for what goes to "the notebook" without choosing one. */
+export function lastNotebook(): Notebook | undefined {
+  const live = [...usePlaygroundStore.getState().notebooks.values()].filter((n) => !n.deletedAt);
+  const newest = [...useLibraryStore.getState().items.values()]
+    .filter((i) => !i.deletedAt && isPage(i) && live.some((n) => n.id === i.notebookId))
+    .reduce<Item | null>((a, b) => (a && a.updatedAt >= b.updatedAt ? a : b), null);
+  return live.find((n) => n.id === newest?.notebookId) ?? live.sort((a, b) => a.sort - b.sort)[0];
+}
+
+/** Notes become pages at the end of a notebook, and leave the space that is open. Without a notebook,
+ * a first one is made. */
+export function createNotesToNotebookCommand(
+  platform: Platform,
+  noteIds: string[],
+  boardId: string,
+): { command: Command; notebook: Notebook } {
+  const existing = lastNotebook();
+  const made = existing
+    ? null
+    : createCreateNotebookCommand(platform, en.notebook.firstNotebook, nextNotebookColor());
+  const notebook = existing ?? made!.notebook;
+  const last = pagesOf(notebook.id).at(-1)?.pageSort ?? 0;
+  const command = createCompositeCommand('Move to a notebook', [
+    ...(made ? [made.command] : []),
+    createBulkSetItemFieldCommand(platform, noteIds, 'notebookId', notebook.id),
+    createBulkSetItemFieldCommand(platform, noteIds, 'originBoardId', null),
+    ...noteIds.map((id, i) =>
+      createBulkSetItemFieldCommand(platform, [id], 'pageSort', last + 1 + i),
+    ),
+    createRemoveFromBoardCommand(platform, boardId, noteIds),
+  ]);
+  return { command, notebook };
+}
 
 export function createCreateNotebookCommand(
   platform: Platform,
@@ -25,6 +60,8 @@ export function createCreateNotebookCommand(
     id: newId(),
     name,
     color,
+    icon: null,
+    coverId: null,
     sort: Math.max(0, ...sorts) + 1,
     createdAt: now,
     updatedAt: now,

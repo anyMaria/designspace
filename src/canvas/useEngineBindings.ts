@@ -7,7 +7,8 @@ import { useLibraryStore } from '@/state/libraryStore';
 import { useHistoryStore } from '@/commands/history';
 import { createMoveItemsCommand, createResizeItemCommand } from '@/commands/itemCommands';
 import { usePlaygroundStore } from '@/state/playgroundStore';
-import { seriesOnMap } from '@/features/series/seriesOnMap';
+import { areSeriesUnfolded, seriesOnMap } from '@/features/series/seriesOnMap';
+import { useConnectionsUiStore } from '@/state/connectionsUiStore';
 import { useToastStore } from '@/state/toastStore';
 import { en } from '@/i18n/en';
 
@@ -51,11 +52,23 @@ export function useEngineBindings(engine: Engine | null, platform: Platform): vo
     syncCards();
     const unsubscribeLibrary = useLibraryStore.subscribe(syncCards);
     const unsubscribeSeries = usePlaygroundStore.subscribe((state, prev) => {
-      if (state.series !== prev.series || state.series_parts !== prev.series_parts) syncCards();
+      if (
+        state.series !== prev.series ||
+        state.series_parts !== prev.series_parts ||
+        state.notebooks !== prev.notebooks
+      )
+        syncCards();
+    });
+    let unfolded = areSeriesUnfolded();
+    const unsubscribeConnections = useConnectionsUiStore.subscribe(() => {
+      if (unfolded === areSeriesUnfolded()) return;
+      unfolded = !unfolded;
+      syncCards();
     });
     const unsubscribeCards = (): void => {
       unsubscribeLibrary();
       unsubscribeSeries();
+      unsubscribeConnections();
     };
 
     engine.setSelection([...useLibraryStore.getState().selection]);

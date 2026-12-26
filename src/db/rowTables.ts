@@ -36,6 +36,8 @@ export const ROW_COLUMNS: { [T in RowTable]: Columns<RowTypes[T]> } = {
     id: 'id',
     name: 'name',
     color: 'color',
+    icon: 'icon',
+    coverId: 'cover_id',
     sort: 'sort',
     createdAt: 'created_at',
     updatedAt: 'updated_at',

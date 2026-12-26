@@ -11,6 +11,9 @@ import {
   createTrashCommand,
 } from '@/commands/itemCommands';
 import { createTakeAwayFromBoardCommand } from '@/commands/boardScopeCommands';
+import { createRemoveFromBoardCommand } from '@/commands/boardCommands';
+import { createCompositeCommand } from '@/commands/composite';
+import { isPage } from '@/lib/pages';
 import { useBoardStore } from '@/state/boardStore';
 import { prefersReducedMotion } from '@/lib/motion';
 import { zoomRange } from '@/design/tokens';
@@ -224,11 +227,32 @@ export function useCanvasShortcuts(engine: Engine | null, platform: Platform): v
             });
           return;
         }
+        // A page only visits the map: it goes back to its notebook, not to the Trash.
+        const { items } = useLibraryStore.getState();
+        const isOnlyVisiting = (id: string): boolean => {
+          const item = items.get(id);
+          return !!item && isPage(item);
+        };
+        const pages = selection.filter(isOnlyVisiting);
+        const rest = selection.filter((id) => !isOnlyVisiting(id));
+        const parts = [
+          ...(pages.length > 0 && currentBoardId
+            ? [createRemoveFromBoardCommand(platform, currentBoardId, pages)]
+            : []),
+          ...(rest.length > 0 ? [createTrashCommand(platform, rest)] : []),
+        ];
         void useHistoryStore
           .getState()
-          .execute(createTrashCommand(platform, selection))
+          .execute(
+            parts.length === 1 ? parts[0] : createCompositeCommand('Delete from the map', parts),
+          )
           .then(() => {
-            showTrashToast(selection.length, () => void useHistoryStore.getState().undo());
+            const undo = () => void useHistoryStore.getState().undo();
+            if (rest.length > 0) showTrashToast(rest.length, undo);
+            else
+              useToastStore
+                .getState()
+                .show(en.notebook.nowInNotebook(pages.length), { onAction: undo });
           });
         return;
       }

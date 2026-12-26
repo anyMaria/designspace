@@ -38,6 +38,19 @@ const VIDEO_PAGES: [host: RegExp, path: RegExp][] = [
   [/^fb\.watch$/, /^\/[\w-]+/],
 ];
 
+/** Pages with one video on them, where a picture alone is only its preview. */
+const ONE_VIDEO: [host: RegExp, path: RegExp][] = [
+  [/(^|\.)youtube\.com$/, /^\/(watch$|(live|shorts)\/)/],
+  [/^youtu\.be$/, /^\/[\w-]+/],
+  [/(^|\.)vimeo\.com$/, /^\/([\w/]+\/)?\d+/],
+  [/(^|\.)dailymotion\.com$/, /^\/video\//],
+  [/^clips\.twitch\.tv$/, /^\/[\w-]+/],
+  [/(^|\.)instagram\.com$/, /^\/([\w.]+\/)?(reels?|tv)\//],
+  [/(^|\.)tiktok\.com$/, /^\/@[\w.-]+\/video\//],
+  [/(^|\.)facebook\.com$/, /^\/(reel\/|watch\b|[\w.]+\/videos\/)/],
+  [/^fb\.watch$/, /^\/[\w-]+/],
+];
+
 const matches = (list: [host: RegExp, path: RegExp][], url: URL): boolean =>
   list.some(([host, path]) => host.test(url.hostname) && path.test(url.pathname));
 
@@ -49,6 +62,13 @@ export function isPost(url: URL): boolean {
 export function isVideoPage(url: URL): boolean {
   return isPost(url) || matches(VIDEO_PAGES, url);
 }
+
+export function hasOneVideo(url: URL): boolean {
+  return matches(ONE_VIDEO, url);
+}
+
+/** Pictures smaller than this on both sides are a site's icons and buttons, never a post. */
+export const SMALLEST_PICTURE = 320;
 
 /** Where sites send a visitor without an account, or one who has not agreed to cookies. It is not
  * the page that was asked for. */

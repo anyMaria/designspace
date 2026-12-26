@@ -7,8 +7,10 @@ import {
   Ellipsis,
   FileText,
   FolderInput,
+  LibraryBig,
   LayoutGrid,
   NotebookPen,
+  Palette,
   PenLine,
   Plus,
   Sparkles,
@@ -20,7 +22,7 @@ import type { Platform } from '@/platform/types';
 import type { Engine } from '@/canvas/Engine';
 import { openBlockingOverlay } from '@/app/overlayGate';
 import { useEscape } from '@/app/useEscape';
-import { createAddToBoardCommand } from '@/commands/boardCommands';
+import { createAddToBoardCommand, createRemoveFromBoardCommand } from '@/commands/boardCommands';
 import { useHistoryStore } from '@/commands/history';
 import {
   createCreateNotebookCommand,
@@ -33,7 +35,6 @@ import {
 import { changed, createRowsCommand } from '@/commands/rowCommands';
 import type { Command } from '@/commands/types';
 import { Button, IconButton, Menu, type MenuEntry } from '@/design/components';
-import { noteColorNames, noteColors, type NoteColor } from '@/design/tokens';
 import { shareWithClaude, useClaudeSwitch } from '@/features/claude/share';
 import { hasDrawing, pagesByNotebook, pagesWith } from '@/lib/pages';
 import { useBoardStore } from '@/state/boardStore';
@@ -43,6 +44,8 @@ import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
 import { useToastStore } from '@/state/toastStore';
 import type { Item, Notebook } from '@/state/types';
 import { en } from '@/i18n/en';
+import { CoverEditor } from './CoverEditor';
+import { NotebookCover } from './NotebookCover';
 import { PageEditor } from './PageEditor';
 import { pageLine, pageName } from './pageName';
 import '@/features/series/series.css';
@@ -51,8 +54,6 @@ import './notebook.css';
 const t = en.notebook;
 const run = (command: Command | null): Promise<void> =>
   command ? useHistoryStore.getState().execute(command) : Promise.resolve();
-const css = (color: string): string =>
-  `#${(noteColors[color as NoteColor] ?? noteColors.cream).toString(16).padStart(6, '0')}`;
 
 /** Beside the list there is room for a page. The same width as in notebook.css. */
 const HAS_ROOM = '(min-width: 761px)';
@@ -158,6 +159,7 @@ function Open({ platform, engine }: { platform: Platform; engine: Engine | null 
           <div className="ds-place__bar ds-page__bar">
             <IconButton icon={<X size={20} />} label={en.series.close} onClick={close} />
           </div>
+          <Shelf platform={platform} />
           <div className="ds-place__empty">
             <p>{t.choosePage}</p>
             <Button
@@ -171,6 +173,33 @@ function Open({ platform, engine }: { platform: Platform; engine: Engine | null 
         </div>
       )}
     </section>
+  );
+}
+
+/** All notebooks, closed, side by side. */
+function Shelf({ platform }: { platform: Platform }) {
+  const items = useLibraryStore((s) => s.items);
+  const all = usePlaygroundStore((s) => s.notebooks);
+  const pages = useMemo(() => pagesByNotebook(items, all), [items, all]);
+  const notebooks = [...all.values()].filter((n) => !n.deletedAt).sort((a, b) => a.sort - b.sort);
+  if (notebooks.length === 0) return null;
+  return (
+    <div className="ds-shelf" role="group" aria-label={t.shelf}>
+      {notebooks.map((notebook) => {
+        const its = pages.get(notebook.id) ?? [];
+        return (
+          <button
+            key={notebook.id}
+            type="button"
+            aria-label={t.openNotebook(notebook.name)}
+            onClick={() => (its[0] ? show(its[0]) : void startPage(platform, notebook.id))}
+          >
+            <NotebookCover platform={platform} notebook={notebook} large />
+            <small>{t.pageCount(its.length)}</small>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -210,8 +239,17 @@ function PageList({ platform, openPage }: { platform: Platform; openPage: Item |
     <nav className="ds-notebook__list" aria-label={t.pages}>
       <div className="ds-place__bar">
         <h1 className="font-display">{t.title}</h1>
+        <span className="ds-notebook__shelf">
+          <IconButton
+            icon={<LibraryBig size={20} />}
+            label={t.shelf}
+            tooltipPlacement="bottom"
+            onClick={() => usePlaygroundUiStore.getState().openNotebook(null)}
+          />
+        </span>
         <IconButton
           icon={<BookPlus size={20} />}
+          tooltipPlacement="bottom"
           label={t.newNotebook}
           onClick={() => void addNotebook()}
         />
@@ -253,6 +291,7 @@ function PageList({ platform, openPage }: { platform: Platform; openPage: Item |
                 platform={platform}
                 notebook={notebook}
                 open={isOpen}
+                count={list.length}
                 fresh={notebook.id === notebookId && notebook.name === t.newName}
                 onToggle={() =>
                   setClosed((old) => {
@@ -273,7 +312,9 @@ function PageList({ platform, openPage }: { platform: Platform; openPage: Item |
                     aria-label={pageName(page)}
                     onClick={() => show(page)}
                   >
-                    {!page.bodyText && hasDrawing(page.body) ? (
+                    {page.icon ? (
+                      <span className="ds-notebook__icon">{page.icon}</span>
+                    ) : !page.bodyText && hasDrawing(page.body) ? (
                       <PenLine size={16} aria-hidden />
                     ) : (
                       <FileText size={16} aria-hidden />
@@ -320,6 +361,7 @@ function NotebookHead({
   platform,
   notebook,
   open,
+  count,
   fresh,
   onToggle,
   onAdd,
@@ -327,12 +369,14 @@ function NotebookHead({
   platform: Platform;
   notebook: Notebook;
   open: boolean;
+  count: number;
   /** Just made: its name is waiting to be written. */
   fresh: boolean;
   onToggle: () => void;
   onAdd: () => void;
 }) {
   const [menu, setMenu] = useState(false);
+  const [cover, setCover] = useState(false);
   const claude = useClaudeSwitch(notebook.id);
   const set = (patch: Partial<Notebook>): Promise<void> =>
     run(createRowsCommand(platform, 'Edit notebook', changed('notebooks', notebook.id, patch)));
@@ -341,27 +385,28 @@ function NotebookHead({
     <div className="ds-notebook__head">
       <button
         type="button"
-        className="ds-notebook__dot"
+        className="ds-notebook__cover"
         aria-expanded={open}
         aria-label={open ? t.hidePages(notebook.name) : t.showPages(notebook.name)}
-        style={{
-          background: open ? css(notebook.color) : undefined,
-          borderColor: css(notebook.color),
-        }}
         onClick={onToggle}
-      />
-      <input
-        key={notebook.name}
-        aria-label={t.name}
-        defaultValue={notebook.name}
-        data-fresh={fresh || undefined}
-        onFocus={(e) => fresh && e.target.select()}
-        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-        onBlur={(e) => {
-          const name = e.target.value.trim();
-          if (name && name !== notebook.name) void set({ name });
-        }}
-      />
+      >
+        <NotebookCover platform={platform} notebook={notebook} />
+      </button>
+      <span className="ds-notebook__what">
+        <input
+          key={notebook.name}
+          aria-label={t.name}
+          defaultValue={notebook.name}
+          data-fresh={fresh || undefined}
+          onFocus={(e) => fresh && e.target.select()}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          onBlur={(e) => {
+            const name = e.target.value.trim();
+            if (name && name !== notebook.name) void set({ name });
+          }}
+        />
+        <small>{t.pageCount(count)}</small>
+      </span>
       <IconButton icon={<Plus size={16} />} label={t.newPageIn(notebook.name)} onClick={onAdd} />
       <Popup
         open={menu}
@@ -369,22 +414,10 @@ function NotebookHead({
         label={t.notebookMenu(notebook.name)}
         items={[
           {
-            kind: 'custom',
-            id: 'colors',
-            node: (
-              <div className="ds-notebook__colors">
-                {noteColorNames.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    aria-label={en.notes.colorLabel(name)}
-                    aria-pressed={name === notebook.color}
-                    style={{ background: css(name) }}
-                    onClick={() => void set({ color: name })}
-                  />
-                ))}
-              </div>
-            ),
+            id: 'cover',
+            label: t.editCover,
+            icon: <Palette size={16} />,
+            onSelect: () => setCover(true),
           },
           ...(claude.show
             ? [
@@ -410,6 +443,14 @@ function NotebookHead({
           },
         ]}
       />
+      {cover && (
+        <CoverEditor
+          platform={platform}
+          notebook={notebook}
+          onChange={(patch) => void set(patch)}
+          onClose={() => setCover(false)}
+        />
+      )}
     </div>
   );
 }
@@ -438,11 +479,18 @@ function PageMenu({
       items={[
         {
           id: 'board',
-          label: placed ? t.isOn(place) : t.putOn(place),
+          label: placed ? t.takeOffPlace(place) : t.putOn(place),
           icon: <LayoutGrid size={16} />,
-          disabled: placed || !board,
+          disabled: !board,
           onSelect: () => {
             if (!board) return;
+            if (placed) {
+              void run(createRemoveFromBoardCommand(platform, board.id, [page.id]));
+              useToastStore.getState().show(t.nowInNotebook(1), {
+                onAction: () => void useHistoryStore.getState().undo(),
+              });
+              return;
+            }
             const at = engine?.viewportCenter() ?? { x: 0, y: 0 };
             void run(createAddToBoardCommand(platform, board.id, page.id, at));
             useToastStore.getState().show(t.nowOn(place));

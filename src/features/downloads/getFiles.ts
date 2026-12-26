@@ -18,7 +18,7 @@ import {
 import { detectMediaKind } from '@/lib/fileKinds';
 import { formatBytes } from '@/lib/formatBytes';
 import { isTypingTarget } from '@/lib/isTypingTarget';
-import { isPost, isVideoPage, leadsToFile } from '@/lib/linkKinds';
+import { hasOneVideo, isPost, isVideoPage, leadsToFile } from '@/lib/linkKinds';
 import { logger } from '@/lib/logger';
 import { parseHttpUrl } from '@/lib/urlDetect';
 import { useBoardStore } from '@/state/boardStore';
@@ -169,6 +169,21 @@ function ownPicture(link: Item): string | null {
   for (const other of useLibraryStore.getState().items.values())
     if (other.id !== link.id && other.linkMeta?.imageUrl === picture) return null;
   return link.coverPath;
+}
+
+/** What the page is there for. The preview picture of a video that could not be had would only take
+ * the place of the link and its own preview, so it is let go. */
+async function worthHaving(
+  platform: Platform,
+  url: string,
+  files: DownloadedFile[],
+): Promise<DownloadedFile[]> {
+  const page = parseHttpUrl(url);
+  if (!page || !hasOneVideo(page)) return files;
+  const isVideo = (file: DownloadedFile): boolean => detectMediaKind(file.name) === 'video';
+  const unused = files.filter((f) => !isVideo(f) && !f.duplicateOf).map((f) => f.relPath);
+  if (unused.length > 0) await platform.media.purge(unused);
+  return files.filter(isVideo);
 }
 
 /** Puts the files where the link is, and the link in the Trash. */
@@ -336,12 +351,13 @@ export async function getFiles(
   set(id, { host, progress: null });
   await mark(platform, id, wanted);
   try {
-    const { files, caption } =
+    const { files: found, caption } =
       way === 'direct'
         ? await inTurn(direct)
         : await filesFromPage(platform.net.jd!, id, url, progress, {
             most: byItself ? MOST_BY_ITSELF : Infinity,
           });
+    const files = await worthHaving(platform, url, found);
     await untilDoneTyping(id);
     const current = useLibraryStore.getState().items.get(id);
     if (!isWanted(id) || !current || current.deletedAt) {
@@ -425,6 +441,36 @@ export async function resumeDownloads(platform: Platform): Promise<void> {
   await Promise.all(
     ready.map((row) => getFiles(platform, row.id as string, { byItself: !row.any_size })),
   );
+}
+
+const LOOK_AGAIN_MS = 2 * 60_000;
+/** JDownloader was closed or out of reach: that says nothing about the link. */
+const NOT_THERE = new Set(['jd_offline', 'jd_unreachable']);
+
+/** Tries the links again that failed only because JDownloader was not there, once it is. */
+export async function tryWhatWaited(platform: Platform): Promise<void> {
+  const { jd } = platform.net;
+  if (!jd) return;
+  const { downloads } = useDownloadStore.getState();
+  const waited = [...useLibraryStore.getState().items.values()].filter(
+    (item) =>
+      !item.deletedAt &&
+      item.linkMeta?.files === 'failed' &&
+      NOT_THERE.has(item.linkMeta.filesProblem?.code ?? '') &&
+      !downloads.has(item.id) &&
+      wayToFiles(platform, item) === 'page',
+  );
+  if (waited.length === 0) return;
+  const account = await jd.refresh().catch(() => null);
+  if (!account?.device) return;
+  await Promise.all(waited.map((item) => getFiles(platform, item.id, { byItself: true })));
+}
+
+/** While the app is open, JDownloader may be started at any moment. */
+export function keepTryingWhatWaited(platform: Platform): void {
+  if (!platform.net.jd) return;
+  void tryWhatWaited(platform);
+  window.setInterval(() => void tryWhatWaited(platform), LOOK_AGAIN_MS);
 }
 
 /** Links to videos and posts that are still links and not being converted. */

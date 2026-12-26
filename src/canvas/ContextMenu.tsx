@@ -27,7 +27,11 @@ import {
   createTrashCommand,
 } from '@/commands/itemCommands';
 import { createBackToInboxCommand } from '@/commands/itemTermCommands';
-import { createBoardFromItemsCommand } from '@/commands/boardCommands';
+import { createNotesToNotebookCommand, lastNotebook } from '@/commands/notebookCommands';
+import {
+  createBoardFromItemsCommand,
+  createRemoveFromBoardCommand,
+} from '@/commands/boardCommands';
 import { openEditPalette, openFromPhoto } from '@/features/colorStudio/openStudio';
 import { createCombineIntoPaletteCommand } from '@/commands/paletteCommands';
 import { swatchColorsOf } from '@/lib/palette';
@@ -293,6 +297,33 @@ export function ContextMenu({
     useNoteEditStore.getState().open(state.itemId);
   }
 
+  /** What comes after "Put back" and "Move to": a word about it, with a way back. */
+  function sayMoved(text: string): void {
+    useToastStore.getState().show(text, {
+      actionLabel: en.toasts.undo,
+      onAction: () => void useHistoryStore.getState().undo(),
+    });
+  }
+
+  function backToNotebook(): void {
+    onClose();
+    if (!currentBoardId) return;
+    void useHistoryStore
+      .getState()
+      .execute(createRemoveFromBoardCommand(platform, currentBoardId, ids))
+      .then(() => sayMoved(en.notebook.nowInNotebook(ids.length)));
+  }
+
+  function noteToNotebook(): void {
+    onClose();
+    if (!currentBoardId) return;
+    const { command, notebook } = createNotesToNotebookCommand(platform, ids, currentBoardId);
+    void useHistoryStore
+      .getState()
+      .execute(command)
+      .then(() => sayMoved(en.notebook.movedTo(notebook.name)));
+  }
+
   function setNoteColor(color: NoteColor): void {
     onClose();
     for (const id of ids) {
@@ -460,6 +491,17 @@ export function ContextMenu({
         onClose();
         void tryLinkAgain(platform, state.itemId);
       },
+    },
+    'open-page': { id: 'open-page', label: en.notebook.openPage, onSelect: editNote },
+    'back-to-notebook': {
+      id: 'back-to-notebook',
+      label: en.notebook.putBack,
+      onSelect: backToNotebook,
+    },
+    'note-to-notebook': {
+      id: 'note-to-notebook',
+      label: en.notebook.toNotebook(lastNotebook()?.name ?? en.notebook.firstNotebook),
+      onSelect: noteToNotebook,
     },
     'edit-note': { id: 'edit-note', label: en.notes.edit, onSelect: editNote },
     'copy-image': {

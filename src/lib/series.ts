@@ -1,3 +1,4 @@
+import { seriesValue } from './connections';
 import type { Item, Placement, Series, SeriesPart } from '@/state/types';
 
 /** Reading series: which items are in which part, and what stands in for a whole series on the
@@ -35,6 +36,19 @@ export function indexSeries(
     }
   for (const list of items.values()) list.sort((a, b) => (a.id < b.id ? -1 : 1));
   return { parts, items };
+}
+
+/** Part id → what connects it to the other parts, for `buildConnectionIndex`. */
+export function seriesOfParts(
+  allSeries: ReadonlyMap<string, Series>,
+  allParts: ReadonlyMap<string, SeriesPart>,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const part of allParts.values()) {
+    const series = allSeries.get(part.seriesId);
+    if (series && !series.deletedAt) out.set(part.id, seriesValue(series));
+  }
+  return out;
 }
 
 export function itemsOfSeries(index: SeriesIndex, seriesId: string): Item[] {

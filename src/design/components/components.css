@@ -315,6 +315,8 @@
 }
 
 .ds-tooltip {
+  position: fixed;
+  max-width: calc(100vw - 2 * var(--space-2));
   background: var(--surface-3);
   color: var(--text-1);
   font-size: var(--text-xs);
@@ -322,8 +324,8 @@
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-float);
   pointer-events: none;
-  white-space: nowrap;
-  z-index: 30;
+  width: max-content;
+  z-index: 110; /* over everything */
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -751,4 +753,45 @@
   align-items: center;
   gap: var(--space-3);
   white-space: nowrap;
+}
+
+/* Around a tile that is only a link to a video or post so far. */
+.ds-still-link {
+  position: absolute;
+  inset: 0;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+.ds-still-link > span {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  max-width: calc(100% - 30px);
+  padding: 1px 5px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-tile-page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  overflow: hidden;
+  border-left: 5px solid var(--accent);
+  background: var(--surface-2);
+  font-size: 11px;
+  line-height: 1.3;
+}
+.ds-tile-page > span {
+  color: var(--text-2);
 }

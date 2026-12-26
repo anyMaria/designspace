@@ -185,7 +185,7 @@ describe('a link that becomes its files', () => {
 
   it('puts every picture of a post side by side, in order', async () => {
     vi.useFakeTimers();
-    addLink('lib');
+    addLink('lib', 'https://www.instagram.com/p/DAbc/');
     const jd = jdownloader(['empty', 'finished'], [file1, file('two.jpg'), file('sound.mp3')]);
     db.platform.net = { linkMeta: vi.fn(), enabled: () => true, jd: jd as never };
     const done = getFilesOfNewLink(db.platform, 'link');
@@ -197,6 +197,22 @@ describe('a link that becomes its files', () => {
     const [a, b] = alive().map((r) => placements.get(r.id as string)!);
     expect(a.y).toBe(b.y);
     expect(b.x).toBeGreaterThanOrEqual(a.x + a.w);
+  });
+
+  it('keeps the link when a page with one video gives only a picture', async () => {
+    vi.useFakeTimers();
+    addLink('lib');
+    const jd = jdownloader(['empty', 'finished'], [file1]);
+    const purge = vi.fn(() => Promise.resolve());
+    db.platform.media = { purge } as never;
+    db.platform.net = { linkMeta: vi.fn(), enabled: () => true, jd: jd as never };
+    const done = getFilesOfNewLink(db.platform, 'link');
+    await vi.runAllTimersAsync();
+    await done;
+    vi.useRealTimers();
+    expect(alive().map((r) => r.id)).toEqual(['link']);
+    expect(purge).toHaveBeenCalledWith(['media/one.jpg']);
+    expect(useDownloadStore.getState().failed.get('link')).toMatchObject({ code: 'nothing' });
   });
 
   it('stays when nothing can be had, and says so', async () => {

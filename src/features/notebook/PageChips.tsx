@@ -19,7 +19,7 @@ function Chips({ pages, label }: { pages: Item[]; label: string }) {
       <span className="ds-place__muted">{label}</span>
       {pages.slice(0, MOST).map((p) => (
         <button key={p.id} type="button" className="ds-chip" onClick={() => openItem(p.id)}>
-          <FileText size={14} aria-hidden />
+          {p.icon ?? <FileText size={14} aria-hidden />}
           {pageName(p)}
         </button>
       ))}

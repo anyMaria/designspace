@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Editor } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
-import { Bold, Italic, PenLine, Redo2, Undo2 } from 'lucide-react';
+import { Bold, Italic, PenLine, Redo2, SmilePlus, Undo2 } from 'lucide-react';
 import type { Platform } from '@/platform/types';
 import { useEscape } from '@/app/useEscape';
+import { useHistoryStore } from '@/commands/history';
+import { createSetItemFieldCommand } from '@/commands/itemCommands';
 import { IconButton } from '@/design/components';
 import { InkTools } from '@/features/ink/InkControls';
 import { isTypingTarget } from '@/lib/isTypingTarget';
@@ -16,6 +18,7 @@ import { addFilesToPage } from './addToPage';
 import { BLOCKS, type PageActions } from './blocks';
 import { LibraryPicker } from './LibraryPicker';
 import { openItem } from './openItem';
+import { EmojiPicker } from './EmojiPicker';
 import { createMenuHost, editorExtensions, insertItems, type TypingMenu } from './editorSetup';
 import { MentionedIn } from './PageChips';
 import { attachPageInk } from './pageInk';
@@ -28,6 +31,47 @@ const t = en.notebook;
 function typeAtEnd(editor: Editor): void {
   editor.commands.setTextSelection(editor.state.doc.content.size);
   editor.view.focus();
+}
+
+/** Above the title: the page's icon, or how to give it one. */
+function PageIcon({ platform, page }: { platform: Platform; page: Item }) {
+  const [open, setOpen] = useState(false);
+  useEscape(open, () => setOpen(false), { allowWhileTyping: true });
+  const label = page.icon ? t.changeIcon : t.addIcon;
+  return (
+    <div className="ds-page__icon">
+      <button
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        data-icon={page.icon ? '' : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        {page.icon ?? (
+          <>
+            <SmilePlus size={16} aria-hidden />
+            {label}
+          </>
+        )}
+      </button>
+      {open && (
+        <>
+          <span className="ds-popup__away" onPointerDown={() => setOpen(false)} />
+          <div className="ds-popup__menu">
+            <EmojiPicker
+              value={page.icon ?? null}
+              onChange={(icon) => {
+                setOpen(false);
+                void useHistoryStore
+                  .getState()
+                  .execute(createSetItemFieldCommand(platform, page.id, 'icon', icon));
+              }}
+            />
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 /** One page: its title, the buttons, and the writing. */
@@ -113,14 +157,29 @@ export function PageEditor({
   // Typing starts at the end of the page when no other place was chosen.
   useEffect(() => {
     function onKey(e: KeyboardEvent): void {
+      const ink = useInkUiStore.getState();
+      // While writing by hand the text has no focus, so what was written is undone from here.
+      if (ink.pageTool && (e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.shiftKey || e.key.toLowerCase() === 'y') editor.commands.redo();
+        else editor.commands.undo();
+        return;
+      }
       if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
       if (isTypingTarget(e.target) || e.target !== document.body) return;
+      ink.setPageTool(null);
       typeAtEnd(editor);
     }
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [editor]);
 
+  /** The buttons for text: with them, writing by hand is over. */
+  const typing = () => {
+    setPageTool(null);
+    return editor.chain().focus();
+  };
   const actions: PageActions = {
     writeByHand: () => setPageTool(useInkUiStore.getState().lastTool),
     chooseFiles: () => files.current?.click(),
@@ -158,25 +217,29 @@ export function PageEditor({
             icon={<Undo2 size={18} />}
             label={en.series.undo}
             disabled={!state.undo}
-            onClick={() => editor.chain().focus().undo().run()}
+            onClick={() =>
+              pageTool ? editor.commands.undo() : editor.chain().focus().undo().run()
+            }
           />
           <IconButton
             icon={<Redo2 size={18} />}
             label={t.redo}
             disabled={!state.redo}
-            onClick={() => editor.chain().focus().redo().run()}
+            onClick={() =>
+              pageTool ? editor.commands.redo() : editor.chain().focus().redo().run()
+            }
           />
           <IconButton
             icon={<Bold size={18} />}
             label={t.bold}
             active={state.bold}
-            onClick={() => editor.chain().focus().toggleBold().run()}
+            onClick={() => typing().toggleBold().run()}
           />
           <IconButton
             icon={<Italic size={18} />}
             label={t.italic}
             active={state.italic}
-            onClick={() => editor.chain().focus().toggleItalic().run()}
+            onClick={() => typing().toggleItalic().run()}
           />
           {BLOCKS.filter((b) => b.onBar).map((b) => (
             <IconButton
@@ -184,7 +247,7 @@ export function PageEditor({
               icon={<b.icon size={18} />}
               label={b.label}
               active={state.blocks.includes(b.id)}
-              onClick={() => b.run(editor.chain().focus(), actions).run()}
+              onClick={() => b.run(typing(), actions).run()}
             />
           ))}
         </div>
@@ -193,14 +256,16 @@ export function PageEditor({
       <div
         ref={scroll}
         className="ds-place__scroll ds-page__scroll"
-        onClick={(e) => e.target === e.currentTarget && typeAtEnd(editor)}
+        onClick={(e) => !pageTool && e.target === e.currentTarget && typeAtEnd(editor)}
       >
+        <PageIcon platform={platform} page={page} />
         <input
           key={page.title}
           className="ds-page__title font-display"
           aria-label={t.pageTitle}
           placeholder={t.untitled}
           defaultValue={page.title}
+          readOnly={pageTool !== null}
           autoFocus={!page.title && !page.bodyText}
           onChange={(e) => setTitle(e.target.value)}
           onBlur={() => void write()}

@@ -1,3 +1,4 @@
+export { useKeepOnScreen } from './keepOnScreen';
 export * from './Button';
 export * from './IconButton';
 export * from './Panel';
