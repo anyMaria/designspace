@@ -329,7 +329,7 @@ fn status_of(
     // Links of one page can move over one after the other: done means none is left behind.
     let phase = if !grabbed.is_empty() {
         let all: u64 = sum(grabbed, "childCount");
-        let gone: u64 = sum(grabbed, "availableOfflineCount");
+        let gone: u64 = sum(grabbed, "offlineCount");
         if downloads.is_empty() && all > 0 && gone == all {
             "offline"
         } else {
@@ -382,6 +382,7 @@ impl JDownloader<'_> {
         Ok(())
     }
 
+    /// What is asked for as `availableOfflineCount` comes back as `offlineCount`.
     async fn grabbed(&self) -> AppResult<Value> {
         let query = json!({
             "saveTo": true, "childCount": true, "availableOfflineCount": true,
@@ -915,8 +916,8 @@ mod tests {
 
     #[test]
     fn knows_when_nothing_can_be_had() {
-        let gone = json!({ "childCount": 2, "availableOfflineCount": 2 });
-        let some = json!({ "childCount": 2, "availableOfflineCount": 1 });
+        let gone = json!({ "childCount": 2, "offlineCount": 2 });
+        let some = json!({ "childCount": 2, "offlineCount": 1 });
         assert_eq!(status_of(&[&gone], &[], &[], false).phase, "offline");
         assert_eq!(status_of(&[&some], &[], &[], false).phase, "found");
         assert_eq!(status_of(&[], &[], &[], true).phase, "searching");

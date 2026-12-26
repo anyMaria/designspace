@@ -3361,3 +3361,17 @@ The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
   Reddit where nothing was found is an ordinary link.
 - **Looking for JDownloader again** happens every two minutes, and only while links are waiting for it.
 - **Not tested:** real JDownloader and YouTube, a real Pencil, and the owner's own library.
+
+## Links reach JDownloader again (v0.29.1)
+
+- **The cause:** v0.26.0 renamed `jd_status` to `jd_statuses` and added `jd_adopt` and `quick_window_next_corner`, but not to the
+  lists in `src-tauri/build.rs` and `src-tauri/capabilities/default.json`. Tauri then refuses the command, so no link was handed to
+  JDownloader from v0.26.0 to v0.29.0. Found in the log of the owner's PC on 2026-12-26.
+- **`src/platform/tauri/commands.test.ts` compares the three lists**, and the commands the app calls. The browser build can't notice
+  this, and neither can the Rust tests.
+- **A failure always has a reason**, also on the link itself, when it isn't one of those the app knows.
+- **Links that failed because of this are tried again by themselves**, once, as soon as JDownloader is there. They are recognized by
+  an `unknown` without a reason.
+- **`availableOfflineCount` comes back as `offlineCount`** in JDownloader's answer, so a post that is gone was only given up on after
+  a minute, as "nothing found".
+- **Not tested:** a YouTube link in the owner's JDownloader. Its logs show it was never asked for one.

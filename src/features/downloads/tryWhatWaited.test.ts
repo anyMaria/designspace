@@ -15,12 +15,12 @@ const platform = {
   db: { execute: () => Promise.resolve() },
 } as unknown as Platform;
 
-function link(code: string): void {
+function link(code: string, note?: string): void {
   const item = {
     id: 'a',
     kind: 'link',
     url: 'https://www.youtube.com/watch?v=a',
-    linkMeta: { files: 'failed', filesProblem: { code } },
+    linkMeta: { files: 'failed', filesProblem: { code, note } },
     deletedAt: null,
   } as Item;
   useLibraryStore.setState({ items: new Map([['a', item]]) });
@@ -45,4 +45,17 @@ it('does not ask when nothing waited for JDownloader', async () => {
   link('offline');
   await tryWhatWaited(platform);
   expect(refresh).not.toHaveBeenCalled();
+});
+
+it('tries links again that the app itself blocked, but only until there is a reason', async () => {
+  refresh.mockResolvedValue({ device: { id: 'pc' } });
+  link('unknown');
+  await tryWhatWaited(platform);
+  expect(statuses).toHaveBeenCalledTimes(1);
+  expect(useLibraryStore.getState().items.get('a')?.linkMeta?.filesProblem).toEqual({
+    code: 'unknown',
+    note: 'stop here',
+  });
+  await tryWhatWaited(platform);
+  expect(statuses).toHaveBeenCalledTimes(1);
 });

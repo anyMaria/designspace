@@ -265,8 +265,11 @@ async function mark(platform: Platform, id: string, files: FilesMeta = {}): Prom
 
 function problemOf(err: unknown): DownloadProblem {
   if (err instanceof DownloadError) return { code: err.reason, note: err.note };
-  if (typeof err === 'object' && err !== null && 'code' in err) return { code: String(err.code) };
-  return { code: 'unknown' };
+  const code = typeof err === 'object' && err !== null && 'code' in err ? String(err.code) : '';
+  if (code in REASONS) return { code };
+  // Never without a reason: it is all there is to find out why, on the link and in the log.
+  const words = typeof err === 'object' && err !== null && 'message' in err ? err.message : err;
+  return { code: 'unknown', note: String(words) || code || 'No reason given' };
 }
 
 const REASONS: Record<string, string> = {
@@ -282,7 +285,8 @@ const REASONS: Record<string, string> = {
 /** In plain words, with what JDownloader itself said. */
 export function reasonFor({ code, note }: DownloadProblem): string {
   if (code === 'large') return en.downloads.large(note ?? '');
-  const why = REASONS[code] ?? en.downloads.unknown;
+  const why = REASONS[code];
+  if (!why) return note ? en.downloads.because(note) : en.downloads.unknown;
   return note ? `${why} ${en.downloads.said(note)}` : why;
 }
 
@@ -444,10 +448,16 @@ export async function resumeDownloads(platform: Platform): Promise<void> {
 }
 
 const LOOK_AGAIN_MS = 2 * 60_000;
-/** JDownloader was closed or out of reach: that says nothing about the link. */
-const NOT_THERE = new Set(['jd_offline', 'jd_unreachable']);
+/** JDownloader was closed or out of reach, or never asked: that says nothing about the link. From
+ * v0.26.0 to v0.29.0 the app blocked its own question to JDownloader, which left links with an
+ * `unknown` without a reason. Since then there is always one, so these are tried again only once. */
+function wasNotAsked({ files, filesProblem }: LinkMeta): boolean {
+  if (files !== 'failed' || !filesProblem) return false;
+  const { code, note } = filesProblem;
+  return code === 'jd_offline' || code === 'jd_unreachable' || (code === 'unknown' && !note);
+}
 
-/** Tries the links again that failed only because JDownloader was not there, once it is. */
+/** Tries the links again that failed only because JDownloader was not asked, once it is there. */
 export async function tryWhatWaited(platform: Platform): Promise<void> {
   const { jd } = platform.net;
   if (!jd) return;
@@ -455,8 +465,8 @@ export async function tryWhatWaited(platform: Platform): Promise<void> {
   const waited = [...useLibraryStore.getState().items.values()].filter(
     (item) =>
       !item.deletedAt &&
-      item.linkMeta?.files === 'failed' &&
-      NOT_THERE.has(item.linkMeta.filesProblem?.code ?? '') &&
+      !!item.linkMeta &&
+      wasNotAsked(item.linkMeta) &&
       !downloads.has(item.id) &&
       wayToFiles(platform, item) === 'page',
   );

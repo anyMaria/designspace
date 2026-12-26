@@ -63,11 +63,13 @@
     "allow-jd-refresh",
     "allow-jd-sign-out",
     "allow-jd-add",
-    "allow-jd-status",
+    "allow-jd-statuses",
+    "allow-jd-adopt",
     "allow-jd-start",
     "allow-jd-collect",
     "allow-jd-forget",
     "allow-set-quick-window",
+    "allow-quick-window-next-corner",
     "allow-set-quick-shortcut",
     "allow-clipboard-count"
   ]

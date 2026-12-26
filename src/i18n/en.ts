@@ -1120,6 +1120,7 @@ export const en = {
     stalled: 'JDownloader has been stuck on this one for ten minutes.',
     large: (size: string) => `It is large (${size}), so the app asks first.`,
     unknown: "It didn't work this time.",
+    because: (reason: string) => `It didn't work this time: ${reason}`,
     said: (note: string) => `JDownloader says: ${note}`,
     noAnswer: "MyJDownloader doesn't answer.",
     notRunning: 'JDownloader is not running on this PC. Start it, and this goes on by itself.',
