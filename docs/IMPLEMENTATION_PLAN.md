@@ -93,7 +93,8 @@ Designspace is a quiet, private place for visual inspiration. Saving something t
 ### 1.4 Scope
 - **v1 (Milestones 0–7):** everything in §2.
 - **Later (backlog):** phone capture by QR code over local Wi-Fi, browser extension, OCR (search text inside images), light "Stone" theme, auto-updater, HEIC/TIFF import, multilingual semantic search, WebGPU acceleration, snapping and alignment guides, board templates, macOS build.
-- **Non-goals:** cloud sync, accounts, collaboration, mobile app, image editing beyond choosing covers, web publishing.
+- **Non-goals:** accounts, collaboration, image editing beyond choosing covers, web publishing.
+- **Changed by the owner on 2026-12-25:** cloud sync and a phone/iPad app were non-goals until v0.20.0. They are now `docs/SYNC_PLAN.md`: optional, through the owner's own Cloudflare account.
 
 ---
 
@@ -173,7 +174,7 @@ Anything else shows the toast "Designspace can't add .xyz files yet." HEIC and T
 - **Image URLs:** if a pasted or dropped URL answers with `image/*`, download it and import it as an image, with `source_url` set to that URL.
 - New media items go to the **Inbox**. Notes and swatches never do.
 - After adding, the new items are **selected**, so the owner can tag them straight from the selection toolbar.
-- When the current space is a Board, new media land on the Board at the drop point **and** on the Library map, in its arrival area (§4.9).
+- When the current space is a Board, new media land on that Board only, at the drop point, and stay out of the Library until the owner picks **Add to Library** (changed in v0.21.0). Something they already have is placed on the Board instead of being added again.
 
 ### 2.4 Item kinds and cards
 | Kind | Card on the canvas | Default size (world units) | Focus view | Extras |
@@ -303,7 +304,7 @@ Every change saves immediately and can be undone. A bulk action is one undo step
 
 ### 2.11 Boards (moodboards)
 - A **Board** is its own infinite canvas holding **placements** of library items (never copies), plus the frames, notes and swatches created on it.
-- The **Library map** is a special board that contains every media item. Notes and swatches belong to the space where they were created: a note made on a Board appears on that Board only, and is searchable there.
+- The **Library map** is a special board that contains every media item, except those added on a Board: like notes and swatches, they belong to the space where they were created. They appear on that Board only, and are searchable there. **Add to Library** and **Keep only on this board** (right-click) move them either way (changed in v0.21.0).
 
 **Creating a board**
 1. From a selection: selection toolbar → **New board** → name. The board opens with the items in justified rows. If a filter is active, it's saved as the board's *source filter*.
@@ -1237,7 +1238,7 @@ Spikes (see `docs/DECISIONS.md` for the write-up of each):
   - [x] remove from board vs move to Trash;
   - [x] the List's [This board | Library] switch with drag-to-add;
   - [x] search within the board;
-  - [x] media dropped on a board also land on the Library map (it always lands on the Library map today; it doesn't yet *also* land on whichever board is currently open).
+  - [x] media dropped on a board stay on that board (until v0.21.0 they also landed on the Library map).
 - [x] Notes: TipTap editing in place (DOM overlay), colors, sanitized rendering, searchable; double-click the empty canvas; pasted text becomes a note.
 - [x] Swatches and Extract palette.
 - [x] Frames on any space.

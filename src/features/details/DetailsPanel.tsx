@@ -6,6 +6,11 @@ import { useTermStore } from '@/state/termStore';
 import { useFocusStore } from '@/state/focusStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useManualConnectionsStore } from '@/state/manualConnectionsStore';
+import { OriginalSection } from '@/features/sync/OriginalSection';
+import { LinkFiles } from '@/features/downloads/LinkFiles';
+import { useThumbnailStore } from '@/state/thumbnailStore';
+import { SourceLine } from './SourceLine';
+import './thumbnail.css';
 import { LinkPictureSection } from './LinkPictureSection';
 import { InlineDescription } from './InlineDescription';
 import { KindIcon } from '@/lib/kindIcon';
@@ -18,6 +23,9 @@ import {
   createSetItemTypeCommand,
 } from '@/commands/itemTermCommands';
 import { createRemoveConnectionCommand } from '@/commands/connectionCommands';
+import { NotebookField } from '@/features/notebook/NotebookField';
+import { InSameSeries } from '@/features/series/InSameSeries';
+import { SeriesField } from '@/features/series/SeriesField';
 import { FontCardSection } from './FontCardSection';
 import { isFontCollection } from '@/lib/fontFamily';
 import { openFromPhoto } from '@/features/colorStudio/openStudio';
@@ -32,7 +40,17 @@ import { en } from '@/i18n/en';
 const MOST_USED_TYPE_COUNT = 8;
 
 /** Details panel for a single selected item — §2.6. Bulk (several items) lands in M2-4. */
-export function DetailsPanel({ platform, item }: { platform: Platform; item: Item }) {
+export function DetailsPanel({
+  platform,
+  item,
+  phone = false,
+}: {
+  platform: Platform;
+  item: Item;
+  /** Under a big picture on a phone, where the Color studio and the side panels don't exist. */
+  phone?: boolean;
+}) {
+  const isPc = platform.kind !== 'web';
   const terms = useTermStore((s) => s.terms);
   const itemTermIds = useTermStore((s) => s.itemTerms.get(item.id)) ?? new Set<string>();
 
@@ -121,6 +139,8 @@ export function DetailsPanel({ platform, item }: { platform: Platform; item: Ite
   }
 
   function setField(field: 'title' | 'artist' | 'sourceUrl' | 'why', value: string): void {
+    // Only looking at a field is no step to undo.
+    if ((value || null) === (item[field] || null)) return;
     void useHistoryStore
       .getState()
       .execute(createSetItemFieldCommand(platform, item.id, field, value || null));
@@ -134,6 +154,7 @@ export function DetailsPanel({ platform, item }: { platform: Platform; item: Ite
 
   return (
     <div
+      data-item-id={item.id}
       style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', overflowY: 'auto' }}
     >
       <div
@@ -150,9 +171,9 @@ export function DetailsPanel({ platform, item }: { platform: Platform; item: Ite
         {kindLabelOf(item)}
       </div>
 
-      {item.kind === 'link' && <LinkPictureSection platform={platform} item={item} />}
+      {!phone && item.kind === 'link' && <LinkPictureSection platform={platform} item={item} />}
 
-      {item.kind === 'image' && item.status === 'ok' && (
+      {!phone && ['image', 'video', 'pdf'].includes(item.kind) && item.status === 'ok' && (
         <button
           type="button"
           onClick={() => useFocusStore.getState().open(item.id)}
@@ -163,6 +184,7 @@ export function DetailsPanel({ platform, item }: { platform: Platform; item: Ite
             borderRadius: 'var(--radius-sm)',
             overflow: 'hidden',
             aspectRatio: '4 / 3',
+            flexShrink: 0, // or it gives up all its height when the fields need more room
             background: 'var(--surface-2)',
           }}
         >
@@ -178,6 +200,24 @@ export function DetailsPanel({ platform, item }: { platform: Platform; item: Ite
         onBlur={(e) => setField('title', e.target.value)}
       />
 
+      {!phone && <SourceLine platform={platform} item={item} />}
+      {item.kind === 'link' && <LinkFiles platform={platform} item={item} />}
+
+      {item.kind === 'video' && item.status === 'ok' && (
+        <Field label={en.thumbnail.field}>
+          <div className="ds-thumbnail-field">
+            {!phone && (
+              <span className="ds-thumbnail-field__now">
+                <Thumb platform={platform} item={item} size={128} />
+              </span>
+            )}
+            <Button onClick={() => useThumbnailStore.getState().open(item.id)}>
+              {en.thumbnail.change}
+            </Button>
+          </div>
+        </Field>
+      )}
+
       {item.kind === 'font' && !isFontCollection(item) && (
         <FontCardSection platform={platform} item={item} />
       )}
@@ -186,14 +226,23 @@ export function DetailsPanel({ platform, item }: { platform: Platform; item: Ite
         <Field
           label={en.description.field}
           action={
-            <IconButton
-              icon={<Maximize2 size={14} strokeWidth={1.75} />}
-              label={en.description.openBeside}
-              onClick={() => useDescriptionStore.getState().open(item.id)}
-            />
+            !phone && (
+              <IconButton
+                icon={<Maximize2 size={14} strokeWidth={1.75} />}
+                label={en.description.openBeside}
+                onClick={() => useDescriptionStore.getState().open(item.id)}
+              />
+            )
           }
         >
           <InlineDescription key={item.id} platform={platform} itemId={item.id} />
+        </Field>
+      )}
+
+      {isMediaItem(item) && (
+        <Field label={en.series.title}>
+          <SeriesField key={item.id} platform={platform} items={[item]} />
+          <InSameSeries platform={platform} item={item} />
         </Field>
       )}
 
@@ -259,39 +308,45 @@ export function DetailsPanel({ platform, item }: { platform: Platform; item: Ite
         />
       </Field>
 
-      <Field label={en.connections.myConnections}>
-        {connections.length === 0 ? (
-          <span style={{ color: 'var(--text-3)', fontSize: 'var(--text-sm)' }}>
-            {en.connections.noConnections}
-          </span>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
-            {connections.map((c) => {
-              const otherId = c.fromId === item.id ? c.toId : c.fromId;
-              const otherTitle = items.get(otherId)?.title ?? otherId;
-              return (
-                <div
-                  key={c.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 'var(--space-2)',
-                    fontSize: 'var(--text-sm)',
-                  }}
-                >
-                  <span>{c.label ? `${otherTitle} — ${c.label}` : otherTitle}</span>
-                  <IconButton
-                    icon={<X size={14} strokeWidth={1.75} />}
-                    label={en.connections.removeConnection}
-                    onClick={() => removeConnection(c.id)}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        )}
+      <Field label={en.notebook.title}>
+        <NotebookField platform={platform} items={[item]} />
       </Field>
+
+      {!phone && (
+        <Field label={en.connections.myConnections}>
+          {connections.length === 0 ? (
+            <span style={{ color: 'var(--text-3)', fontSize: 'var(--text-sm)' }}>
+              {en.connections.noConnections}
+            </span>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
+              {connections.map((c) => {
+                const otherId = c.fromId === item.id ? c.toId : c.fromId;
+                const otherTitle = items.get(otherId)?.title ?? otherId;
+                return (
+                  <div
+                    key={c.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 'var(--space-2)',
+                      fontSize: 'var(--text-sm)',
+                    }}
+                  >
+                    <span>{c.label ? `${otherTitle} — ${c.label}` : otherTitle}</span>
+                    <IconButton
+                      icon={<X size={14} strokeWidth={1.75} />}
+                      label={en.connections.removeConnection}
+                      onClick={() => removeConnection(c.id)}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Field>
+      )}
 
       {item.palette && item.palette.length > 0 && (
         <Field label={en.details.colors}>
@@ -300,7 +355,7 @@ export function DetailsPanel({ platform, item }: { platform: Platform; item: Ite
               <Swatch key={p.hex} hex={p.hex} />
             ))}
           </div>
-          {item.kind === 'image' && (
+          {!phone && item.kind === 'image' && (
             <Button
               variant="secondary"
               style={{ marginTop: 'var(--space-2)' }}
@@ -365,6 +420,8 @@ export function DetailsPanel({ platform, item }: { platform: Platform; item: Ite
         <Toggle checked={item.favorite} onChange={toggleFavorite} label={en.details.favorite} />
       </div>
 
+      {!isPc && <OriginalSection key={item.id} platform={platform} item={item} />}
+
       <Field label={en.details.info}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
           <InfoRow label={en.details.infoKind} value={en.kind[item.kind]} />
@@ -384,9 +441,11 @@ export function DetailsPanel({ platform, item }: { platform: Platform; item: Ite
           {item.pageCount != null && (
             <InfoRow label={en.details.infoPages} value={String(item.pageCount)} />
           )}
-          {item.filePath && <InfoRow label={en.details.infoLocation} value={item.filePath} />}
+          {isPc && item.filePath && (
+            <InfoRow label={en.details.infoLocation} value={item.filePath} />
+          )}
         </div>
-        {item.filePath && (
+        {isPc && item.filePath && (
           <Button
             variant="ghost"
             onClick={() => void platform.media.reveal(item.filePath!)}

@@ -1,14 +1,13 @@
 import type {
-  AppPaths,
-  ProblemReportInfo,
-  BackupInfo,
-  FileFilter,
   FolderListing,
   ImportResult,
   LibraryInfo,
-  LinkMeta,
   Platform,
+  SyncBackend,
 } from '@/platform/types';
+import { BrowserShell, notSupported } from './BrowserShell';
+import { sha256Hex } from '@/lib/sha256';
+import { DevSync } from './devSync';
 import { SqlJsDb } from './sqljsDb';
 import {
   idbDelete,
@@ -19,64 +18,38 @@ import {
   STORE_CACHE,
   STORE_MEDIA,
 } from './idbStore';
+import { guessMime } from '@/lib/mime';
 import { newId } from '@/lib/ids';
 import { logger } from '@/lib/logger';
 
 const LIBRARY_KEY = 'designspace.library';
-const MACHINE_SETTINGS_KEY = 'designspace.machineSettings';
 
-function notSupported(feature: string): never {
-  throw new Error(
-    `${feature} isn't available in the browser dev build. This platform is for UI development ` +
-      'and tests only — see docs/IMPLEMENTATION_PLAN.md §4.5.',
-  );
-}
-
-async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-function guessMime(name: string): string {
-  const ext = name.split('.').pop()?.toLowerCase() ?? '';
-  const table: Record<string, string> = {
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    png: 'image/png',
-    webp: 'image/webp',
-    gif: 'image/gif',
-    avif: 'image/avif',
-    bmp: 'image/bmp',
-    svg: 'image/svg+xml',
-    mp4: 'video/mp4',
-    webm: 'video/webm',
-    m4v: 'video/mp4',
-    mov: 'video/quicktime',
-    pdf: 'application/pdf',
-    ttf: 'font/ttf',
-    otf: 'font/otf',
-    woff: 'font/woff',
-    woff2: 'font/woff2',
-  };
-  return table[ext] ?? 'application/octet-stream';
-}
-
-export class BrowserPlatform implements Platform {
+export class BrowserPlatform extends BrowserShell implements Platform {
   readonly kind = 'browser';
   readonly db: Platform['db'];
+  readonly sync?: SyncBackend;
   private sqljs: SqlJsDb;
   private libraryInfo: LibraryInfo | null = null;
   private objectUrls = new Map<string, string>();
   private hydrated: Promise<void> | null = null;
 
   constructor() {
+    super();
     this.sqljs = new SqlJsDb();
     this.db = this.sqljs;
+    if (new URLSearchParams(location.search).get('sync') === 'dev') {
+      this.sync = new DevSync((name, bytes) => this.media.importBytes(name, bytes));
+      // Connecting makes a backup first, which a browser tab has nowhere to put.
+      const none = { id: '', path: '', createdAt: '', sizeBytes: 0 };
+      this.backups = { ...this.backups, now: () => Promise.resolve(none) };
+    }
     window.addEventListener('beforeunload', () => {
       void this.sqljs.flush();
     });
+  }
+
+  protected libraryId(): string {
+    return this.libraryInfo?.id ?? '';
   }
 
   library = {
@@ -155,160 +128,6 @@ export class BrowserPlatform implements Platform {
       }
     },
     pruneOrphans: (): Promise<number> => Promise.resolve(0),
-  };
-
-  net = {
-    linkMeta: (url: string): Promise<LinkMeta> => {
-      const domain = (() => {
-        try {
-          return new URL(url).hostname;
-        } catch {
-          return url;
-        }
-      })();
-      return Promise.resolve({
-        finalUrl: url,
-        title: null,
-        description: null,
-        siteName: domain,
-        imageUrl: null,
-        imageCandidates: [],
-        faviconUrl: null,
-      });
-    },
-    enabled: (): boolean => false,
-  };
-
-  backups = {
-    now: (_extraDestination?: string | null): Promise<BackupInfo> => notSupported('backups.now'),
-    list: (): Promise<BackupInfo[]> => Promise.resolve([]),
-    restore: (): Promise<void> => notSupported('backups.restore'),
-  };
-
-  dialogs = {
-    openFiles: (_filters?: FileFilter[]): Promise<string[]> => notSupported('dialogs.openFiles'),
-    openFolder: (): Promise<string | null> => notSupported('dialogs.openFolder'),
-    saveFile: (defaultName: string, bytes: Uint8Array): Promise<boolean> => {
-      const blob = new Blob([bytes.slice()]);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = defaultName;
-      a.click();
-      URL.revokeObjectURL(url);
-      return Promise.resolve(true);
-    },
-  };
-
-  libraryExport = {
-    zip: (): Promise<boolean> => notSupported('libraryExport.zip'),
-  };
-
-  app = {
-    paths: (): Promise<AppPaths> => notSupported('app.paths'),
-    openLogs: (): Promise<void> => notSupported('app.openLogs'),
-    problemReportInfo: (): Promise<ProblemReportInfo> =>
-      Promise.resolve({
-        appVersion: __APP_VERSION__,
-        os: 'browser',
-        arch: '',
-        webviewVersion: navigator.userAgent,
-        libraryId: this.libraryInfo?.id ?? '',
-        storedLibraryId: null,
-        cacheFolderCount: 0,
-        cacheFileCount: 0,
-        models: [],
-        logTail: '',
-      }),
-  };
-
-  machineSettings = {
-    read: (): Promise<string | null> =>
-      idbGet<string>('kv', MACHINE_SETTINGS_KEY).then((v) => v ?? null),
-    write: (json: string): Promise<void> => idbSet('kv', MACHINE_SETTINGS_KEY, json),
-  };
-
-  shell = {
-    openExternal: (url: string): Promise<void> => {
-      window.open(url, '_blank', 'noopener,noreferrer');
-      return Promise.resolve();
-    },
-  };
-
-  window = (() => {
-    // `?fakeFullscreen` keeps the state in memory, so the browser's own Esc handling never
-    // interferes with end-to-end tests (Patch 3 · A2).
-    const fake =
-      typeof location !== 'undefined' && new URLSearchParams(location.search).has('fakeFullscreen');
-    let fakeOn = false;
-    const fakeListeners = new Set<(on: boolean) => void>();
-    return {
-      isFullscreen: (): Promise<boolean> =>
-        Promise.resolve(fake ? fakeOn : document.fullscreenElement !== null),
-      setFullscreen: async (on: boolean): Promise<void> => {
-        if (fake) {
-          fakeOn = on;
-          fakeListeners.forEach((cb) => cb(on));
-          return;
-        }
-        if (on && document.fullscreenElement === null) {
-          await document.documentElement.requestFullscreen();
-        } else if (!on && document.fullscreenElement !== null) {
-          await document.exitFullscreen();
-        }
-      },
-      onFullscreenChange: (cb: (on: boolean) => void): (() => void) => {
-        if (fake) {
-          fakeListeners.add(cb);
-          return () => fakeListeners.delete(cb);
-        }
-        const handler = () => cb(document.fullscreenElement !== null);
-        document.addEventListener('fullscreenchange', handler);
-        return () => document.removeEventListener('fullscreenchange', handler);
-      },
-      focus: (): Promise<void> => Promise.resolve(),
-    };
-  })();
-
-  clipboard = {
-    readImage: async (): Promise<Uint8Array | null> => {
-      try {
-        const items = await navigator.clipboard.read();
-        for (const item of items) {
-          const type = item.types.find((t) => t.startsWith('image/'));
-          if (type) {
-            const blob = await item.getType(type);
-            return new Uint8Array(await blob.arrayBuffer());
-          }
-        }
-      } catch {
-        // Clipboard permission denied or unavailable — the paste handler falls back to text/files.
-      }
-      return null;
-    },
-    readText: async (): Promise<string | null> => {
-      try {
-        return await navigator.clipboard.readText();
-      } catch {
-        return null;
-      }
-    },
-    writeText: async (text: string): Promise<void> => {
-      await navigator.clipboard.writeText(text);
-    },
-    writeImage: async (bytes: Uint8Array, mime: string): Promise<void> => {
-      // Re-encode to PNG — the Clipboard API's ClipboardItem support for arbitrary source
-      // mime types (e.g. image/jpeg) is inconsistent across browsers; PNG always works.
-      const bitmap = await createImageBitmap(new Blob([bytes.slice()], { type: mime }));
-      const canvas = document.createElement('canvas');
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.drawImage(bitmap, 0, 0);
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-      if (blob) await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-    },
   };
 
   /** Recreates the blob URLs of everything kept in IndexedDB, so a reload still shows the pictures

@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { colors, fonts, motion } from '@/design/tokens';
 import { prefersReducedMotion } from '@/lib/motion';
+import { capturePointer, releasePointer } from '@/canvas/pointerCapture';
+import { attachTouchInput } from '@/canvas/touchInput';
 import { CRITERION_COLOR } from '@/canvas/criterionColor';
 import { unionRects } from '@/lib/geometry';
 import type { OverviewNodes } from './overviewStore';
@@ -445,7 +447,7 @@ export function OverviewCanvas({
       requestDraw();
     };
     const onDown = (e: PointerEvent) => {
-      canvas.setPointerCapture(e.pointerId);
+      capturePointer(canvas, e.pointerId);
       const p = local(e);
       if (liveRef.current) {
         // A dot or a star under the pointer is picked up; empty space still pans.
@@ -519,7 +521,7 @@ export function OverviewCanvas({
         }
       }
       drag = null;
-      if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+      releasePointer(canvas, e.pointerId);
     };
     const onLeave = () => {
       if (hoverRef.current || hoverStarRef.current) {
@@ -538,7 +540,27 @@ export function OverviewCanvas({
     canvas.addEventListener('pointermove', onMove);
     canvas.addEventListener('pointerup', onUp);
     canvas.addEventListener('pointerleave', onLeave);
+    canvas.addEventListener('pointercancel', onUp);
     canvas.addEventListener('dblclick', onDouble);
+    const detachTouch = attachTouchInput(canvas, {
+      grabs: (x, y) => {
+        const r = canvas.getBoundingClientRect();
+        const p = { x: x - r.left, y: y - r.top };
+        const on = starAt(p) ?? nodeAt(screenNodes.current, p.x, p.y, HIT_RADIUS);
+        return !!liveRef.current && !!on;
+      },
+      panBy: (dx, dy) => {
+        cameraRef.current = panBy(cameraRef.current, dx, dy);
+        requestDraw();
+      },
+      zoomBy: (factor, x, y) => {
+        const r = canvas.getBoundingClientRect();
+        const { w, h } = sizeRef.current;
+        cameraRef.current = zoomAt(cameraRef.current, factor, x - r.left, y - r.top, w, h);
+        requestDraw();
+      },
+      glides: () => !prefersReducedMotion(),
+    });
     const cache = bitmaps.current;
     return () => {
       observer.disconnect();
@@ -549,7 +571,9 @@ export function OverviewCanvas({
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointerleave', onLeave);
+      canvas.removeEventListener('pointercancel', onUp);
       canvas.removeEventListener('dblclick', onDouble);
+      detachTouch();
       for (const v of cache.values()) if (v !== 'loading' && v !== 'failed') v.close();
       cache.clear();
     };

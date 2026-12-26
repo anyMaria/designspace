@@ -2,6 +2,7 @@ import { ExternalLink } from 'lucide-react';
 import type { Platform } from '@/platform/types';
 import type { Item } from '@/state/types';
 import { Button } from '@/design/components';
+import { LinkFiles } from '@/features/downloads/LinkFiles';
 import { en } from '@/i18n/en';
 
 /** The Link Focus view (§2.4's spec table: "Large cover, title, description, URL, 'Open in
@@ -67,6 +68,7 @@ export function LinkFocusViewer({ platform, item }: { platform: Platform; item: 
           </div>
         )}
       </div>
+      <LinkFiles platform={platform} item={item} />
       {item.url && (
         <Button
           variant="secondary"

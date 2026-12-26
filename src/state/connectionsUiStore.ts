@@ -49,7 +49,9 @@ export const useConnectionsUiStore = create<ConnectionsUiState>((set) => ({
       if (s.activeCriteria.includes(c)) {
         return { activeCriteria: s.activeCriteria.filter((x) => x !== c) };
       }
-      if (s.activeCriteria.length >= MAX_ACTIVE_CRITERIA) {
+      // The parts of a series belong together whatever else is shown.
+      const counted = s.activeCriteria.filter((x) => x !== 'series');
+      if (c !== 'series' && counted.length >= MAX_ACTIVE_CRITERIA) {
         return { limitHitAt: Date.now() };
       }
       return { activeCriteria: [...s.activeCriteria, c], limitHitAt: null };

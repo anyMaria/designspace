@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { SeriesTemplate } from './types';
 import { DEFAULT_PREVIEW_TEXT } from '@/lib/fontPreview';
 
 /** Library settings that live in `meta.settings` (JSON) — §7's "Library settings (vocabulary
@@ -16,6 +17,15 @@ interface SettingsState {
   fontPreviewText: string;
   /** Colours hearted in the Color studio, newest first (Patch 2 · D6). */
   likedColors: string[];
+  /** The owner's own series templates (Patch 4 · 2). */
+  seriesTemplates: SeriesTemplate[];
+  /** The owner's own colours for writing, newest first (Patch 4 · 5). */
+  inkColors: string[];
+  /** The notebooks and mood boards that Claude may read and add to (docs/CLAUDE_PLAN.md). */
+  sharedWithClaude: string[];
+  /** On the Library map a series is one card, with its other parts behind it. Each device has its
+   * own, because syncing it would take a migration. */
+  stackSeries: boolean;
 }
 
 export const useSettingsStore = create<SettingsState>(() => ({
@@ -24,4 +34,8 @@ export const useSettingsStore = create<SettingsState>(() => ({
   backupExtraDestination: null,
   fontPreviewText: DEFAULT_PREVIEW_TEXT,
   likedColors: [],
+  seriesTemplates: [],
+  inkColors: [],
+  sharedWithClaude: [],
+  stackSeries: false,
 }));

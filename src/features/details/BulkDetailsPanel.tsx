@@ -13,6 +13,9 @@ import {
 import { Chip, Button, TermCombobox, Thumb } from '@/design/components';
 import { FACET_DOT, FACET_NEW_WORD, useTermOptions } from './useTermOptions';
 import { isMediaItem } from '@/lib/itemKinds';
+import { AllLinkFiles } from '@/features/downloads/LinkFiles';
+import { NotebookField } from '@/features/notebook/NotebookField';
+import { SeriesField } from '@/features/series/SeriesField';
 import { en } from '@/i18n/en';
 
 /** Details panel for several selected items — §2.6 "Several items selected". Single-item editing
@@ -108,6 +111,8 @@ export function BulkDetailsPanel({
   }
 
   function setArtist(value: string): void {
+    // Leaving the field as it was changes nothing. For several artists that is an empty field.
+    if (value === (artistMixed ? '' : (items[0]?.artist ?? ''))) return;
     void useHistoryStore
       .getState()
       .execute(createBulkSetItemFieldCommand(platform, itemIds, 'artist', value || null));
@@ -156,6 +161,8 @@ export function BulkDetailsPanel({
         </div>
         <span className="font-display">{en.details.itemsSelected(selected.length)}</span>
       </div>
+
+      <AllLinkFiles platform={platform} items={selected} />
 
       {noteCount + paletteCount > 0 && (
         <span style={{ color: 'var(--text-3)', fontSize: 'var(--text-sm)' }}>
@@ -220,6 +227,13 @@ export function BulkDetailsPanel({
             onRemove={removeTerm}
             placeholder={en.details.tagsPlaceholder}
           />
+
+          <Field label={en.series.title}>
+            <SeriesField platform={platform} items={items} />
+          </Field>
+          <Field label={en.notebook.title}>
+            <NotebookField platform={platform} items={items} />
+          </Field>
 
           <Field label={en.details.artist}>
             <input

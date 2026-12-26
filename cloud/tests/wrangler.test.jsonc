@@ -1,0 +1,7 @@
+{
+  // Only the local database and bucket for the tests: no built web app needed.
+  "name": "designspace-test",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [{ "binding": "DB", "database_name": "test", "database_id": "test" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "test" }],
+}

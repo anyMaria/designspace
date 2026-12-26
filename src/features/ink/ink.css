@@ -1,0 +1,148 @@
+.ds-ink-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1) var(--space-3);
+  max-width: calc(100vw - var(--space-5));
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-panel);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-float);
+  /* A resting hand must not select the labels. */
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* Between the minimap and the panel. */
+.ds-dock-place .ds-ink-bar {
+  width: max-content;
+  max-width: max(500px, calc(100vw - 720px));
+}
+.ds-ink-bar__group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.ds-ink-bar__group--last {
+  gap: var(--space-3);
+}
+.ds-ink-bar__color,
+.ds-ink-bar__width {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 3px solid var(--surface-1);
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.ds-ink-bar__color {
+  box-shadow: 0 0 0 1px var(--surface-3);
+}
+.ds-ink-bar__color[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--text-1);
+}
+.ds-ink-bar__group--colors {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.ds-ink-bar__color--new {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--text-1);
+}
+/* The device's own colour picker opens from the input that covers the button. */
+.ds-ink-bar__color--new > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.ds-ink-bar__color--new:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.ds-ink-bar__forget,
+.ds-ink-bar__mode {
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.ds-ink-bar__mode[aria-pressed='true'] {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+.ds-ink-bar__width {
+  display: grid;
+  place-items: center;
+}
+.ds-ink-bar__width > span {
+  width: 18px;
+  border-radius: 6px;
+  background: var(--text-2);
+}
+.ds-ink-bar__width[aria-pressed='true'] {
+  background: var(--surface-3);
+}
+.ds-ink-bar__width[aria-pressed='true'] > span {
+  background: var(--text-1);
+}
+
+/* Written by hand on a page: only a line shows where it is, and only while writing. */
+.ds-drawing {
+  position: relative;
+  margin: var(--space-1) 0;
+  border-radius: var(--radius-sm);
+}
+.ds-drawing > canvas {
+  display: block;
+  width: 100%;
+}
+.ds-page[data-writing] .ds-drawing,
+.ds-drawing.ProseMirror-selectednode {
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+
+/* The line that is being written, over the page. */
+.ds-page__ink {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ds-page__write {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  left: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.ds-page__write > .ds-ink-bar {
+  max-width: calc(100% - var(--space-5));
+  pointer-events: auto;
+}
+.ds-page[data-writing] .ds-page__scroll {
+  /* The last lines can be brought above the bar. */
+  padding-bottom: 260px;
+}
+.ds-page[data-writing='all'] .ds-page__scroll {
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+}

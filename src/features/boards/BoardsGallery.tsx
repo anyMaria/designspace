@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { X, Pencil, Copy, Trash2, Check } from 'lucide-react';
+import { X, Pencil, Copy, Trash2, Check, Sparkles } from 'lucide-react';
 import type { Platform } from '@/platform/types';
 import { useBoardStore } from '@/state/boardStore';
 import { useBoardUiStore } from '@/state/boardUiStore';
@@ -11,6 +11,7 @@ import {
   createDeleteBoardCommand,
 } from '@/commands/boardCommands';
 import { useToastStore } from '@/state/toastStore';
+import { shareWithClaude, useClaudeSwitch } from '@/features/claude/share';
 import { switchSpace } from './switchSpace';
 import { IconButton, Button, EmptyState } from '@/design/components';
 import type { Board } from '@/state/types';
@@ -200,6 +201,7 @@ export function BoardsGallery({ platform }: { platform: Platform }) {
                     >
                       {board.name}
                     </span>
+                    <ClaudeSwitch platform={platform} board={board} />
                     <IconButton
                       icon={<Pencil size={16} strokeWidth={1.75} />}
                       label={en.boards.rename}
@@ -223,5 +225,18 @@ export function BoardsGallery({ platform }: { platform: Platform }) {
         </div>
       )}
     </div>
+  );
+}
+
+function ClaudeSwitch({ platform, board }: { platform: Platform; board: Board }) {
+  const { show, on } = useClaudeSwitch(board.id);
+  if (!show) return null;
+  return (
+    <IconButton
+      icon={<Sparkles size={16} strokeWidth={1.75} />}
+      label={on ? en.claude.stopSharing : en.claude.share}
+      active={on}
+      onClick={() => void shareWithClaude(platform, board, !on)}
+    />
   );
 }

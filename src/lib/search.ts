@@ -1,3 +1,4 @@
+import { isInLibrary } from './boardScope';
 import MiniSearch from 'minisearch';
 import type { Item, ItemKind, Term, Facet } from '@/state/types';
 import type { ColorFamily } from './color';
@@ -160,7 +161,7 @@ export function buildFacetSets(
     }
     if (item.artist) addTo(sets.byArtist, item.artist, item.id);
     if (item.favorite) sets.favorite.add(item.id);
-    if (!item.sortedAt) sets.inbox.add(item.id);
+    if (!item.sortedAt && isInLibrary(item)) sets.inbox.add(item.id);
     sets.createdAt.set(item.id, item.createdAt);
     const termIds = itemTerms.get(item.id);
     if (termIds) for (const termId of termIds) addTo(sets.byTerm, termId, item.id);

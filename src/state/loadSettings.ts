@@ -1,4 +1,5 @@
 import type { DbRow, Platform } from '@/platform/types';
+import type { SeriesTemplate } from './types';
 import { useSettingsStore } from './settingsStore';
 import { DEFAULT_PREVIEW_TEXT } from '@/lib/fontPreview';
 
@@ -10,6 +11,10 @@ interface LibrarySettingsJson {
   backupExtraDestination?: string | null;
   fontPreviewText?: string;
   likedColors?: string[];
+  seriesTemplates?: SeriesTemplate[];
+  inkColors?: string[];
+  sharedWithClaude?: string[];
+  stackSeries?: boolean;
 }
 
 async function readSettingsJson(platform: Platform): Promise<LibrarySettingsJson> {
@@ -32,10 +37,15 @@ export async function loadSettings(platform: Platform): Promise<void> {
     backupExtraDestination: parsed.backupExtraDestination ?? null,
     fontPreviewText: parsed.fontPreviewText?.trim() || DEFAULT_PREVIEW_TEXT,
     likedColors: cleanLikedColors(parsed.likedColors ?? []),
+    seriesTemplates: parsed.seriesTemplates ?? [],
+    inkColors: cleanLikedColors(parsed.inkColors ?? []).slice(0, MAX_INK_COLORS),
+    sharedWithClaude: parsed.sharedWithClaude ?? [],
+    stackSeries: parsed.stackSeries ?? false,
   });
 }
 
 export const MAX_LIKED_COLORS = 60;
+export const MAX_INK_COLORS = 8;
 
 /** Uppercase `#RRGGBB`, no duplicates, newest first, at most `MAX_LIKED_COLORS`. */
 export function cleanLikedColors(hexes: string[]): string[] {
@@ -115,4 +125,54 @@ export async function setBackupExtraDestination(
     [JSON.stringify(parsed)],
   );
   useSettingsStore.setState({ backupExtraDestination: value });
+}
+
+/** Patch 4 · 2: the owner's own templates, on every device. */
+export async function setSeriesTemplates(
+  platform: Platform,
+  seriesTemplates: SeriesTemplate[],
+): Promise<void> {
+  const parsed = { ...(await readSettingsJson(platform)), seriesTemplates };
+  await platform.db.execute(
+    "INSERT INTO meta (key, value) VALUES ('settings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    [JSON.stringify(parsed)],
+  );
+  useSettingsStore.setState({ seriesTemplates });
+}
+
+/** Patch 4 · 5: the owner's own colours for writing, on every device. The oldest makes room. */
+export async function setInkColors(platform: Platform, hexes: string[]): Promise<void> {
+  const inkColors = cleanLikedColors(hexes).slice(0, MAX_INK_COLORS);
+  const parsed = { ...(await readSettingsJson(platform)), inkColors };
+  await platform.db.execute(
+    "INSERT INTO meta (key, value) VALUES ('settings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    [JSON.stringify(parsed)],
+  );
+  useSettingsStore.setState({ inkColors });
+}
+
+/** The "Share with Claude" switch of one notebook or mood board. */
+export async function setSharedWithClaude(
+  platform: Platform,
+  id: string,
+  on: boolean,
+): Promise<void> {
+  const settings = await readSettingsJson(platform);
+  const others = (settings.sharedWithClaude ?? []).filter((x) => x !== id);
+  const sharedWithClaude = on ? [...others, id] : others;
+  await platform.db.execute(
+    "INSERT INTO meta (key, value) VALUES ('settings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    [JSON.stringify({ ...settings, sharedWithClaude })],
+  );
+  useSettingsStore.setState({ sharedWithClaude });
+}
+
+/** Settings → Canvas → "Stack a series on the Library map". */
+export async function setStackSeries(platform: Platform, stackSeries: boolean): Promise<void> {
+  const settings = { ...(await readSettingsJson(platform)), stackSeries };
+  await platform.db.execute(
+    "INSERT INTO meta (key, value) VALUES ('settings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    [JSON.stringify(settings)],
+  );
+  useSettingsStore.setState({ stackSeries });
 }

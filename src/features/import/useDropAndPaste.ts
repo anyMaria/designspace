@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import type { Engine } from '@/canvas/Engine';
 import type { Platform } from '@/platform/types';
 import { importFilesWithPdfChoice } from './importWithPdfChoice';
-import { importLink } from './importLink';
+import { importLink, importLinks } from './importLink';
 import { useBoardStore } from '@/state/boardStore';
 import { useSettingsStore } from '@/state/settingsStore';
 import { useHistoryStore } from '@/commands/history';
 import { createCreateNoteCommand } from '@/commands/noteCommands';
+import { linksOnly } from '@/lib/linkKinds';
 import { parseHttpUrl } from '@/lib/urlDetect';
 import { useToastStore } from '@/state/toastStore';
 import { en } from '@/i18n/en';
@@ -75,10 +76,10 @@ export function useDropAndPaste(engine: Engine | null, platform: Platform): { dr
       // for this; text/plain is a fallback some browsers use instead.
       const dropped =
         e.dataTransfer?.getData('text/uri-list') || e.dataTransfer?.getData('text/plain');
-      const url = dropped ? parseHttpUrl(dropped) : null;
-      if (url) {
+      const urls = dropped ? linksOnly(dropped) : [];
+      if (urls.length > 0) {
         e.preventDefault();
-        void importLink(platform, url.toString(), point, useSettingsStore.getState().offlineMode);
+        void importLinks(platform, urls, point, useSettingsStore.getState().offlineMode);
       }
     }
 
@@ -125,6 +126,12 @@ export function useDropAndPaste(engine: Engine | null, platform: Platform): { dr
         if (!url) return;
         await importLink(platform, url.toString(), point, useSettingsStore.getState().offlineMode);
         useToastStore.getState().show(en.paste.linkAdded(url.hostname.replace(/^www\./, '')));
+        return;
+      }
+
+      if (kind === 'links') {
+        const offline = useSettingsStore.getState().offlineMode;
+        await importLinks(platform, linksOnly(trimmed), point, offline);
         return;
       }
 

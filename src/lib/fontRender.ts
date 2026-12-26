@@ -1,3 +1,4 @@
+import { encodeCanvas } from './encodeImage';
 import * as fontkit from 'fontkit';
 import { colors, fonts, fontSpecimen } from '@/design/tokens';
 
@@ -263,20 +264,8 @@ function drawRowStrip(
   return canvas;
 }
 
-function canvasToWebp(canvas: HTMLCanvasElement): Promise<ArrayBuffer> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error('canvas.toBlob returned null'));
-          return;
-        }
-        void blob.arrayBuffer().then(resolve, reject);
-      },
-      'image/webp',
-      WEBP_QUALITY,
-    );
-  });
+async function canvasToWebp(canvas: HTMLCanvasElement): Promise<ArrayBuffer> {
+  return (await encodeCanvas(canvas, WEBP_QUALITY)).arrayBuffer();
 }
 
 /** `{ weight: 'min max' }` for a variable file with a weight axis, else none (Patch 2 · F4). */

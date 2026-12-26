@@ -19,6 +19,10 @@ describe('requeueMissingThumbnails', () => {
     expect(batch).toHaveBeenCalledWith([
       { sql: 'UPDATE items SET derived_v = 0 WHERE id = ?', params: ['a'] },
       { sql: 'UPDATE items SET derived_v = 0 WHERE id = ?', params: ['c'] },
+      {
+        sql: 'UPDATE cloud_thumbs SET have_v = 0 WHERE item_id IN (SELECT value FROM json_each(?))',
+        params: ['["a","c"]'],
+      },
     ]);
   });
 

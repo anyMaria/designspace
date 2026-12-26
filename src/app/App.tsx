@@ -6,6 +6,7 @@ import { seedDemoLibrary } from '@/platform/seed/demo';
 import { mergeFontFamilies } from '@/db/repairs/mergeFontFamilies';
 import { loadVocabulary } from '@/state/loadVocabulary';
 import { seedVocabulary } from '@/state/vocabularySeed';
+import { loadInk, loadPlayground } from '@/state/playgroundStore';
 import { loadManualConnections } from '@/state/loadManualConnections';
 import { loadBoards } from '@/state/loadBoards';
 import { useBoardStore } from '@/state/boardStore';
@@ -14,6 +15,12 @@ import { resumePendingVideoIngest } from '@/workers/videoIngestQueue';
 import { resumePendingPdfIngest } from '@/workers/pdfIngestQueue';
 import { resumePendingFontIngest } from '@/workers/fontIngestQueue';
 import { resumePendingLinkIngest } from '@/features/import/importLink';
+import {
+  keepTryingWhatWaited,
+  offerOldLinks,
+  resumeDownloads,
+} from '@/features/downloads/getFiles';
+import { putPageIconsRight } from '@/features/downloads/pageIcons';
 import { offerLinkPictureLookup } from '@/features/import/linkPicture';
 import { loadSettings } from '@/state/loadSettings';
 import { loadMachineSettings, startMachineSettingsPersistence } from '@/state/loadMachineSettings';
@@ -32,6 +39,7 @@ import { Shell } from './Shell';
 import { escapeStack, installEscapeListener } from './escapeStack';
 import { watchFullscreen } from './fullscreen';
 import { isTypingTarget } from '@/lib/isTypingTarget';
+import { startSync } from '@/sync/appSync';
 import { requeueMissingThumbnails } from '@/workers/missingThumbnails';
 
 type BootState =
@@ -113,12 +121,15 @@ export function App() {
             loadLibraryItems(platform, libraryBoardId),
             loadVocabulary(platform),
             loadManualConnections(platform),
+            loadPlayground(platform),
+            loadInk(platform, libraryBoardId),
             loadBoards(platform),
             loadSettings(platform),
           ]);
           useBoardStore.getState().setCurrentBoardId(libraryBoardId);
           void resumeAllIngest(platform);
           void purgeExpiredTrash(platform);
+          void startSync(platform); // only with ?sync=dev
           if (!cancelled)
             setBoot({ phase: 'ready', platform, library, libraryBoardId, benchCount: bench });
           return;
@@ -137,6 +148,8 @@ export function App() {
           loadLibraryItems(platform, libraryBoardId),
           loadVocabulary(platform),
           loadManualConnections(platform),
+          loadPlayground(platform),
+          loadInk(platform, libraryBoardId),
           loadBoards(platform),
           loadSettings(platform),
         ]);
@@ -145,6 +158,11 @@ export function App() {
         void purgeExpiredTrash(platform);
         void offerLinkPictureLookup(platform);
         void maybeBackupAtStartup(platform);
+        void putPageIconsRight(platform)
+          .then(() => resumeDownloads(platform))
+          .then(() => keepTryingWhatWaited(platform));
+        offerOldLinks(platform);
+        void startSync(platform);
         if (platform.kind === 'tauri' && useUiStore.getState().startFullscreen)
           void setFullscreen(platform, true);
         if (!cancelled)

@@ -74,6 +74,7 @@ export function Thumb({
         <img
           src={src}
           alt={alt}
+          onError={() => setLoaded(null)}
           style={{
             position: 'absolute',
             inset: 0,

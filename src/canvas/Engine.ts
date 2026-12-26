@@ -7,6 +7,8 @@ import { drawPalette, paletteDrawKey } from './decor/paletteDecor';
 import { drawFontCollection, fontCollectionDrawKey } from './decor/fontCollectionDecor';
 import { CRITERION_COLOR } from './criterionColor';
 import { drawNotePaper, notePaperKey } from './decor/noteDecor';
+import { drawPage, pageDrawKey, type PageSpec } from './decor/pageDecor';
+import { drawLinkFrame } from './linkFrame';
 import { paletteCellAt } from '@/lib/palette';
 import { drawRelatedOutlines, type RelatedOutlineEntry } from '@/canvas/relatedOutline';
 import { clipSegmentToBoxes, distanceToSegment, edgePoint } from '@/lib/lineAnchors';
@@ -27,6 +29,9 @@ import { readableTextColor } from '@/lib/color';
 import { SpatialIndex } from './spatialIndex';
 import { TextureManager } from './TextureManager';
 import { attachCanvasInput, type Tool, type WheelMode } from './input';
+import { attachTouchInput } from './touchInput';
+import { prefersReducedMotion } from '@/lib/motion';
+import { capturePointer, releasePointer } from './pointerCapture';
 import { hitTest, normalizeRect, rectSelect } from './selection';
 import { cardUvToImageUv, coverFrame, dragCropFocus, isWholeTexture } from './coverCrop';
 import {
@@ -113,6 +118,14 @@ export interface ItemCard {
   parentId?: string | null;
   /** Patch 2 · F5: set on a type collection card (drawn by `decor/fontCollectionDecor.ts`). */
   collection?: { title: string; count: number } | null;
+  /** Patch 4 · 2: the part of a series this is, or the name and size of the stack it stands for. */
+  badge?: string | null;
+  /** Patch 4 · 2: the first item of a series, drawn as a stack. The ids of the ones behind it. */
+  stacked?: string[] | null;
+  /** A notebook page, drawn as a small preview by `decor/pageDecor.ts`. */
+  page?: PageSpec | null;
+  /** Set on a link whose video or pictures are not here: what its badge says. */
+  stillLink?: string | null;
 }
 
 interface EngineEvents {
@@ -180,6 +193,8 @@ const HUB_LABEL_FONT_SIZE = 11;
 
 const CONNECT_HANDLE_RADIUS_PX = 6;
 const CONNECT_HANDLE_HIT_PX = 12;
+const CONNECT_HANDLE_FINGER_PX = 26;
+const RESIZE_FINGER_PX = 18;
 const DOUBLE_TAP_MS = 350;
 
 /** Every canvas label uses the UI font; Pixi rasterises text once, so it must be loaded first
@@ -208,8 +223,33 @@ const NOTE_TEXT_FONT_SIZE_WORLD = 18;
 // §2.4 corner badge (video duration / PDF page count) — bottom-right corner, world units for the
 // same reason as the note snippet above.
 const VIDEO_BADGE_PADDING_WORLD = 10;
+const STACK_STEP_WORLD = 8;
 // §2.4 "Hovering (zoom ≥ 60%) plays a muted looping preview" — the plan's own threshold.
 const VIDEO_HOVER_ZOOM_THRESHOLD = 0.6;
+
+export interface MapOverlay {
+  /** In board units; null when there is nothing to see. */
+  bounds: () => Rect | null;
+  /** Draws in board units. */
+  paint: (ctx: CanvasRenderingContext2D) => void;
+}
+
+function withOverlay(
+  cards: HTMLCanvasElement,
+  overlay: MapOverlay,
+  rect: Rect,
+  scale: number,
+): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = cards.width;
+  canvas.height = cards.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return cards;
+  ctx.drawImage(cards, 0, 0);
+  ctx.setTransform(scale, 0, 0, scale, -rect.x * scale, -rect.y * scale);
+  overlay.paint(ctx);
+  return canvas;
+}
 
 /**
  * The framework-agnostic canvas engine — §4.6. Owns the Pixi `Application`, the camera and
@@ -221,6 +261,7 @@ export class Engine {
 
   private app: Application | null = null;
   private container: HTMLElement | null = null;
+  private overlay: MapOverlay | null = null;
   private world: Container | null = null;
   private itemsLayer: Container | null = null;
   private overlayLayer: Container | null = null; // screen-space: marquee, selection outline, handles
@@ -243,6 +284,11 @@ export class Engine {
    * this container is. Keyed by item id. */
   private decor = new Map<string, Container>();
   private decorKey = new Map<string, string>();
+  private stacks = new Map<string, Graphics>();
+  /** The dashed lines around what is still a link. */
+  private linkFrames = new Map<string, Graphics>();
+  /** Item behind a stack → the item that is shown for it. */
+  private standIns = new Map<string, string>();
   /** A note's text is clipped to its paper by this mask (a child of its decor container). */
   private noteMasks = new Map<string, Graphics>();
 
@@ -313,6 +359,9 @@ export class Engine {
 
   private detachInput: (() => void) | null = null;
   private detachSelectionInput: (() => void) | null = null;
+  private detachTouchInput: (() => void) | null = null;
+  /** The last press came from a finger: handles are easier to hit. */
+  private finger = false;
   private unsubscribeCamera: (() => void) | null = null;
   private cullScheduled = false;
 
@@ -409,6 +458,16 @@ export class Engine {
       getWheelMode: opts.getWheelMode,
     });
     this.detachSelectionInput = this.attachSelectionInput(container, opts);
+    this.detachTouchInput = attachTouchInput(container, {
+      grabs: (x, y) => opts.getTool() === 'select' && this.grabsAt(x, y),
+      panBy: (dx, dy) => this.camera.panByScreen(dx, dy),
+      zoomBy: (factor, x, y) => {
+        const rect = container.getBoundingClientRect();
+        const { w, h } = this.viewportSize();
+        this.camera.zoomAt(x - rect.left, y - rect.top, this.camera.zoom * factor, w, h);
+      },
+      glides: () => !prefersReducedMotion(),
+    });
     this.unsubscribeCamera = this.camera.subscribe(() => {
       this.scheduleFrame();
       this.updateVideoPreview();
@@ -459,6 +518,7 @@ export class Engine {
     if (!this.itemsLayer) return;
 
     const next = new Map(cards.map((c) => [c.id, c]));
+    this.standIns = new Map(cards.flatMap((c) => (c.stacked ?? []).map((id) => [id, c.id])));
 
     for (const [id, sprite] of this.sprites) {
       if (!next.has(id)) {
@@ -479,6 +539,10 @@ export class Engine {
         }
         this.favBadges.get(id)?.destroy({ children: true });
         this.favBadges.delete(id);
+        this.stacks.get(id)?.destroy();
+        this.stacks.delete(id);
+        this.linkFrames.get(id)?.destroy();
+        this.linkFrames.delete(id);
       }
     }
     for (const card of cards) {
@@ -549,7 +613,14 @@ export class Engine {
     const resolution = (window.devicePixelRatio || 1) * this.textResolutionStep;
     for (const label of this.noteLabels.values()) label.resolution = resolution;
     for (const badge of this.cornerBadges.values()) badge.resolution = resolution;
+    for (const [id, decor] of this.decor) if (this.cards.get(id)?.page) this.sharpenPage(decor);
     this.scheduleFrame();
+  }
+
+  private sharpenPage(decor: Container): void {
+    const resolution = (window.devicePixelRatio || 1) * this.textResolutionStep;
+    for (const part of decor.children.flatMap((c) => c.children))
+      if (part instanceof Text) part.resolution = resolution;
   }
 
   /** Whether this card draws itself through a decor container instead of its sprite. */
@@ -568,10 +639,60 @@ export class Engine {
     this.noteMasks.delete(id);
   }
 
+  /** The edges of the other parts behind the first item of a series (Patch 4 · 2). */
+  private syncStack(card: ItemCard): void {
+    let behind = this.stacks.get(card.id);
+    if (!card.stacked) {
+      behind?.destroy();
+      this.stacks.delete(card.id);
+      return;
+    }
+    if (!behind) {
+      behind = new Graphics();
+      behind.eventMode = 'none';
+      behind.visible = false; // `cullItems` decides
+      this.itemsLayer?.addChild(behind);
+      this.stacks.set(card.id, behind);
+    }
+    behind.clear();
+    for (const step of [2, 1]) {
+      const d = step * STACK_STEP_WORLD;
+      behind
+        .roundRect(d, d, card.w, card.h, canvasGeometry.cardRadiusWorld)
+        .fill(step === 1 ? colors.surface3 : colors.surface2)
+        .stroke({ width: 1, color: colors.canvas });
+    }
+    behind.position.set(card.x, card.y);
+    behind.zIndex = card.z - 0.25;
+  }
+
+  private syncLinkFrame(card: ItemCard): void {
+    let frame = this.linkFrames.get(card.id);
+    if (!card.stillLink) {
+      frame?.destroy();
+      this.linkFrames.delete(card.id);
+      return;
+    }
+    if (!frame) {
+      frame = new Graphics();
+      frame.eventMode = 'none';
+      frame.visible = false; // `cullItems` decides
+      this.itemsLayer?.addChild(frame);
+      this.linkFrames.set(card.id, frame);
+    }
+    const size = `${card.w}x${card.h}`;
+    if (frame.label !== size) drawLinkFrame(frame, card);
+    frame.label = size;
+    frame.position.set(card.x, card.y);
+    frame.zIndex = card.z + 0.4;
+  }
+
   /** Creates/moves/redraws/removes the decor of a self-drawn card. Position and z are cheap; the
    * contents are redrawn only when `paletteDrawKey` changes (colours, size, name, labels on/off). */
   private syncDecor(card: ItemCard): void {
     if (!this.itemsLayer) return;
+    this.syncStack(card);
+    this.syncLinkFrame(card);
     if (!this.isSelfDrawn(card)) {
       this.removeDecor(card.id);
       return;
@@ -591,6 +712,15 @@ export class Engine {
     }
     decor.position.set(card.x, card.y);
     decor.zIndex = card.z;
+    if (card.page) {
+      const key = pageDrawKey(card, card.page);
+      if (this.decorKey.get(card.id) !== key) {
+        drawPage(decor, card, card.page, () => this.scheduleFrame());
+        this.decorKey.set(card.id, key);
+        this.sharpenPage(decor);
+      }
+      return;
+    }
     if (card.kind === 'note') {
       const color = card.noteColor ?? 'cream';
       const key = notePaperKey(card, color);
@@ -635,8 +765,10 @@ export class Engine {
   private syncNoteLabel(card: ItemCard): void {
     if (!this.itemsLayer) return;
     this.syncDecor(card);
+    this.syncCornerBadge(card);
+    this.syncFavoriteBadge(card);
     const wantsLabel =
-      card.kind === 'note' ||
+      (card.kind === 'note' && !card.page) ||
       ((card.kind === 'video' ||
         card.kind === 'pdf' ||
         card.kind === 'font' ||
@@ -687,8 +819,6 @@ export class Engine {
     }
     const label = this.noteLabels.get(card.id);
     if (label) label.mask = isNote ? (this.noteMasks.get(card.id) ?? null) : null;
-    this.syncCornerBadge(card);
-    this.syncFavoriteBadge(card);
   }
 
   private favoriteBadgeShown(id: string): boolean {
@@ -722,12 +852,13 @@ export class Engine {
    * duration/page-count (ingest never finished), so the two labels never overlap. */
   private syncCornerBadge(card: ItemCard): void {
     if (!this.itemsLayer) return;
-    const text =
+    const own =
       card.kind === 'video' && card.durationMs !== null
         ? `▶ ${formatDuration(card.durationMs)}`
         : card.kind === 'pdf' && card.pageCount !== null
           ? `PDF · ${card.pageCount}p`
           : null;
+    const text = [card.badge, card.stillLink, own].filter(Boolean).join('  ') || null;
     if (text === null) {
       const stale = this.cornerBadges.get(card.id);
       if (stale) {
@@ -746,7 +877,13 @@ export class Engine {
     } else {
       const badge = new Text({
         text,
-        style: uiTextStyle({ fontSize: NOTE_TEXT_FONT_SIZE_WORLD, fill: 0xffffff }),
+        style: uiTextStyle({
+          fontSize: NOTE_TEXT_FONT_SIZE_WORLD,
+          fontWeight: '700',
+          fill: 0xffffff,
+          // Readable on a light picture too.
+          stroke: { color: colors.canvas, width: 4, join: 'round' },
+        }),
         anchor: { x: 1, y: 1 },
       });
       badge.position.set(x, y);
@@ -782,7 +919,8 @@ export class Engine {
    * item) or several (every selected item, each already restricted to its co-selected
    * candidates by the caller — `restrictToSelection` in `lib/connections.ts`). An empty array
    * clears the lines and the connections-dim alpha. */
-  setConnections(sources: { fromId: string; candidates: ScoredCandidate[] }[]): void {
+  setConnections(requested: { fromId: string; candidates: ScoredCandidate[] }[]): void {
+    const sources = this.standIns.size > 0 ? this.withStandIns(requested) : requested;
     this.connectionSources = sources;
     this.refreshAlpha();
     this.scheduleFrame();
@@ -800,7 +938,12 @@ export class Engine {
    * describes dimming for Hover, and hub hover already reuses `setHoverHighlight` (below) for its
    * own "makes its items glow" moment, the same mechanism the List panel's group hover uses. */
   setShowAllHubs(hubs: ShowAllHub[]): void {
-    this.showAllHubs = hubs;
+    this.showAllHubs =
+      this.standIns.size === 0
+        ? hubs
+        : hubs
+            .map((h) => ({ ...h, itemIds: [...new Set(h.itemIds.map((id) => this.shown(id)))] }))
+            .filter((h) => h.itemIds.length > 1);
     this.scheduleFrame();
   }
 
@@ -861,6 +1004,10 @@ export class Engine {
     if (badge) fn(badge);
     const fav = this.favBadges.get(id);
     if (fav) fn(fav);
+    const behind = this.stacks.get(id);
+    if (behind) fn(behind);
+    const frame = this.linkFrames.get(id);
+    if (frame) fn(frame);
   }
 
   private setCardAlpha(id: string, alpha: number): void {
@@ -872,7 +1019,8 @@ export class Engine {
   /** Rediscover's "make it pulse" (§2.15) — a brief alpha oscillation, not a selection outline
    * (which already exists and would look identical to any other selection). Only one pulse runs
    * at a time; a second call cancels the first rather than layering two tickers on one sprite. */
-  pulseItem(id: string, durationMs = 1400): void {
+  pulseItem(itemId: string, durationMs = 1400): void {
+    const id = this.shown(itemId);
     this.pulseStop?.();
     this.pulseStop = null;
     if (!this.sprites.has(id) || !this.app) return;
@@ -907,7 +1055,8 @@ export class Engine {
       id,
       {
         hoverHighlight: this.hoverHighlight,
-        searchMatches: this.searchMatches,
+        // A stack is as bright as its best item.
+        searchMatches: this.isMatch(id) ? null : this.searchMatches,
         searchMode: this.searchMode,
         suppressConnectionDim: this.dragging,
       },
@@ -931,7 +1080,7 @@ export class Engine {
   private interactableCards(): ItemCard[] {
     const all = [...this.cards.values()];
     if (!this.searchMatches) return all;
-    return all.filter((c) => this.searchMatches!.has(c.id));
+    return all.filter((c) => this.isMatch(c.id));
   }
 
   private clearItems(): void {
@@ -950,6 +1099,11 @@ export class Engine {
     this.cornerBadges.clear();
     for (const fav of this.favBadges.values()) fav.destroy({ children: true });
     this.favBadges.clear();
+    for (const behind of this.stacks.values()) behind.destroy();
+    this.stacks.clear();
+    for (const frame of this.linkFrames.values()) frame.destroy();
+    this.linkFrames.clear();
+    this.standIns.clear();
     this.cards.clear();
     this.itemIndex.clear();
     this.itemVisible.clear();
@@ -959,8 +1113,38 @@ export class Engine {
   // -------------------------------------------------------------------------------- Selection
 
   setSelection(ids: string[]): void {
-    this.selection = new Set(ids);
+    this.selection = new Set(ids.map((id) => this.shown(id)));
     this.drawSelectionOverlay();
+  }
+
+  /** A stack is found when any of its items is. */
+  private isMatch(id: string): boolean {
+    const matches = this.searchMatches;
+    if (!matches || matches.has(id)) return true;
+    return !!this.cards.get(id)?.stacked?.some((other) => matches.has(other));
+  }
+
+  /** Lines to an item inside a stack go to the stack, one for each other card. */
+  private withStandIns(
+    sources: { fromId: string; candidates: ScoredCandidate[] }[],
+  ): { fromId: string; candidates: ScoredCandidate[] }[] {
+    const merged = new Map<string, Map<string, ScoredCandidate>>();
+    for (const source of sources) {
+      const fromId = this.shown(source.fromId);
+      const best = merged.get(fromId) ?? new Map<string, ScoredCandidate>();
+      merged.set(fromId, best);
+      for (const candidate of source.candidates) {
+        const id = this.shown(candidate.id);
+        if (id !== fromId && candidate.score > (best.get(id)?.score ?? 0))
+          best.set(id, { ...candidate, id });
+      }
+    }
+    return [...merged].map(([fromId, best]) => ({ fromId, candidates: [...best.values()] }));
+  }
+
+  /** The card that shows an item: itself, or the stack it is in. */
+  shown(id: string): string {
+    return this.standIns.get(id) ?? id;
   }
 
   getSelection(): string[] {
@@ -1012,6 +1196,10 @@ export class Engine {
     return { x: edge.x + CONNECT_HANDLE_OFFSET_PX, y: edge.y };
   }
 
+  private connectHitPx(): number {
+    return this.finger ? CONNECT_HANDLE_FINGER_PX : CONNECT_HANDLE_HIT_PX;
+  }
+
   /** Whether the pointer is on the strip between the hovered card's right edge and its connect
    * handle, or on the handle itself. */
   private overConnectHandleZone(): boolean {
@@ -1022,8 +1210,8 @@ export class Engine {
     const p = this.lastPointer;
     return (
       p.x >= rect.x + rect.w &&
-      p.x <= handle.x + CONNECT_HANDLE_HIT_PX &&
-      Math.abs(p.y - handle.y) <= CONNECT_HANDLE_HIT_PX
+      p.x <= handle.x + this.connectHitPx() &&
+      Math.abs(p.y - handle.y) <= this.connectHitPx()
     );
   }
 
@@ -1031,10 +1219,30 @@ export class Engine {
   private resizeHandleUnder(card: ItemCard, world: { x: number; y: number }): ResizeHandle | null {
     // A type collection and its rows are laid out by their commands, never resized by hand.
     if (card.collection || card.parentId) return null;
+    const wanted = (this.finger ? RESIZE_FINGER_PX : resizeHandles.hitTolerance) / this.camera.zoom;
     return resizeHandleAt(card, world, {
-      tolerance: resizeHandles.hitTolerance / this.camera.zoom,
+      // A finger needs more room, but the middle of a small card is for dragging it.
+      tolerance: this.finger ? Math.min(wanted, card.w / 4, card.h / 4) : wanted,
       handles: resizePolicyFor(card.kind).handles,
     });
+  }
+
+  /** Whether a finger here takes hold of something: a chosen card, its handles, the crop. Anywhere
+   * else it moves the map. */
+  private grabsAt(clientX: number, clientY: number): boolean {
+    this.finger = true;
+    if (!this.container || this.isPicking()) return false;
+    const rect = this.container.getBoundingClientRect();
+    const p = { x: clientX - rect.left, y: clientY - rect.top };
+    const { w, h } = this.viewportSize();
+    const world = this.camera.screenToWorld(p.x, p.y, w, h);
+    if (this.cropId) return true;
+    const connect = this.hoveredId ? this.connectHandleScreenPos(this.hoveredId) : null;
+    if (connect && Math.hypot(p.x - connect.x, p.y - connect.y) <= this.connectHitPx()) return true;
+    const only = this.selection.size === 1 ? this.cards.get([...this.selection][0]) : undefined;
+    if (only && this.resizeHandleUnder(only, world)) return true;
+    const hit = hitTest(this.interactableCards(), world);
+    return !!hit && this.selection.has(hit.id);
   }
 
   private attachSelectionInput(container: HTMLElement, opts: EngineOptions): () => void {
@@ -1083,7 +1291,7 @@ export class Engine {
           mode = 'crop';
           cropDragWorld = world;
           cropFocusStart = { x: cropCard.cropX ?? 0.5, y: cropCard.cropY ?? 0.5 };
-          container.setPointerCapture(e.pointerId);
+          capturePointer(container, e.pointerId);
         } else {
           this.endCropMode();
         }
@@ -1112,7 +1320,7 @@ export class Engine {
         } else {
           cb(null);
         }
-        container.setPointerCapture(e.pointerId);
+        capturePointer(container, e.pointerId);
         return;
       }
 
@@ -1123,7 +1331,7 @@ export class Engine {
         if (this.container) this.container.style.cursor = '';
         const hit = hitTest(this.interactableCards(), world);
         if (hit && hit.id !== fromId) this.emit('connectDrop', fromId, hit.id);
-        container.setPointerCapture(e.pointerId);
+        capturePointer(container, e.pointerId);
         return;
       }
 
@@ -1134,11 +1342,11 @@ export class Engine {
           const rect = container.getBoundingClientRect();
           const dx = e.clientX - (rect.left + pos.x);
           const dy = e.clientY - (rect.top + pos.y);
-          if (Math.hypot(dx, dy) <= CONNECT_HANDLE_HIT_PX) {
+          if (Math.hypot(dx, dy) <= this.connectHitPx()) {
             mode = 'connect';
             connectFromId = this.hoveredId;
             this.connecting = true;
-            container.setPointerCapture(e.pointerId);
+            capturePointer(container, e.pointerId);
             return;
           }
         }
@@ -1156,7 +1364,7 @@ export class Engine {
             resizeTargetId = id;
             resizeStartRect = { x: card.x, y: card.y, w: card.w, h: card.h };
             e.preventDefault(); // Alt-drag must not trigger the browser's Alt behaviour
-            container.setPointerCapture(e.pointerId);
+            capturePointer(container, e.pointerId);
             return;
           }
         }
@@ -1198,10 +1406,11 @@ export class Engine {
         // once it's clearly a drag, so it stays robust to the pointer leaving the canvas.
         return;
       }
-      container.setPointerCapture(e.pointerId);
+      capturePointer(container, e.pointerId);
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.isTrusted) this.finger = false;
       const crect = container.getBoundingClientRect();
       this.lastPointer = { x: e.clientX - crect.left, y: e.clientY - crect.top };
       if (mode === 'idle') {
@@ -1241,7 +1450,7 @@ export class Engine {
         }
       }
       if (!moved) return;
-      if (justStartedMoving && mode === 'marquee') container.setPointerCapture(e.pointerId);
+      if (justStartedMoving && mode === 'marquee') capturePointer(container, e.pointerId);
       const world = toWorld(e);
 
       if (mode === 'marquee') {
@@ -1403,7 +1612,19 @@ export class Engine {
       this.connecting = false;
       this.drawConnectHandle();
       moveOrigin.clear();
-      container.releasePointerCapture(e.pointerId);
+      releasePointer(container, e.pointerId);
+    };
+
+    /** A second finger came, or the system took over: a drag stays where it got to, anything else
+     * is dropped. */
+    const onPointerCancel = (e: PointerEvent) => {
+      if (mode === 'marquee' || mode === 'connect') {
+        this.clearMarquee();
+        this.clearConnectDragLine();
+        connectFromId = null;
+        mode = 'idle';
+      }
+      onPointerUp(e);
     };
 
     const onDblClick = (e: MouseEvent) => {
@@ -1452,6 +1673,7 @@ export class Engine {
     container.addEventListener('pointermove', onPointerMove);
     container.addEventListener('pointerleave', onPointerLeave);
     container.addEventListener('pointerup', onPointerUp);
+    container.addEventListener('pointercancel', onPointerCancel);
     container.addEventListener('dblclick', onDblClick);
     container.addEventListener('contextmenu', onContextMenu);
 
@@ -1460,6 +1682,7 @@ export class Engine {
       container.removeEventListener('pointermove', onPointerMove);
       container.removeEventListener('pointerleave', onPointerLeave);
       container.removeEventListener('pointerup', onPointerUp);
+      container.removeEventListener('pointercancel', onPointerCancel);
       container.removeEventListener('dblclick', onDblClick);
       container.removeEventListener('contextmenu', onContextMenu);
     };
@@ -1963,10 +2186,22 @@ export class Engine {
   }
 
   /** The zoom menu's "Zoom to fit"/"Zoom to selection" (§2.1). */
+  /** What lies over the cards: the writing. It counts for "show everything" and for exports. */
+  setOverlay(overlay: MapOverlay | null): void {
+    this.overlay = overlay;
+  }
+
+  /** The element the map is drawn in. */
+  get element(): HTMLElement | null {
+    return this.container;
+  }
+
   zoomToFit(reduceMotion = false): void {
-    const bounds = unionRects(
-      [...this.cards.values()].map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h })),
-    );
+    const over = this.overlay?.bounds();
+    const bounds = unionRects([
+      ...[...this.cards.values()].map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h })),
+      ...(over ? [over] : []),
+    ]);
     if (bounds) this.flyTo(bounds, reduceMotion);
   }
 
@@ -1977,7 +2212,7 @@ export class Engine {
   /** "Frame results" (§2.8) — zooms to fit an arbitrary id list, not just the selection. */
   zoomToIds(ids: string[], reduceMotion = false): void {
     const rects = ids
-      .map((id) => this.cards.get(id))
+      .map((id) => this.cards.get(this.shown(id)))
       .filter((c): c is ItemCard => c !== undefined)
       .map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h }));
     const bounds = unionRects(rects);
@@ -2067,10 +2302,14 @@ export class Engine {
         if (fav) fav.visible = false;
         const decor = this.decor.get(id);
         if (decor) decor.visible = false;
+        const behind = this.stacks.get(id);
+        if (behind) behind.visible = false;
+        const frame = this.linkFrames.get(id);
+        if (frame) frame.visible = false;
       }
     }
     const hiddenBySearch = (id: string) =>
-      this.searchMode === 'hide' && !!this.searchMatches && !this.searchMatches.has(id);
+      this.searchMode === 'hide' && !!this.searchMatches && !this.isMatch(id);
     for (const id of nextVisible) {
       const sprite = this.sprites.get(id);
       const card = this.cards.get(id);
@@ -2085,6 +2324,10 @@ export class Engine {
       if (badge) badge.visible = !hidden;
       const fav = this.favBadges.get(id);
       if (fav) fav.visible = !hidden && this.favoriteBadgeShown(id);
+      const behind = this.stacks.get(id);
+      if (behind) behind.visible = !hidden;
+      const frame = this.linkFrames.get(id);
+      if (frame) frame.visible = !hidden;
       if (selfDrawn) {
         this.syncDecor(card); // zoom may have crossed the hex-label threshold
         const decor = this.decor.get(id);
@@ -2123,7 +2366,9 @@ export class Engine {
     const cards = ids
       ? ids.map((id) => this.cards.get(id)).filter((c): c is ItemCard => !!c)
       : [...this.cards.values()];
-    return exportRectForCards(cards);
+    const over = ids ? null : this.overlay?.bounds();
+    const rect = exportRectForCards(cards);
+    return over ? unionRects([over, ...(rect ? [rect] : [])]) : rect;
   }
 
   /** Renders `rect` (world space) to an off-screen canvas at `scale`× — the shared step behind
@@ -2146,12 +2391,13 @@ export class Engine {
       this.itemsLayer.sortChildren();
     }
     try {
-      return this.app.renderer.extract.canvas({
+      const canvas = this.app.renderer.extract.canvas({
         target: this.itemsLayer,
         frame: new Rectangle(rect.x, rect.y, rect.w, rect.h),
         resolution: opts.scale,
         antialias: true,
       }) as HTMLCanvasElement;
+      return this.overlay ? withOverlay(canvas, this.overlay, rect, opts.scale) : canvas;
     } finally {
       if (background) {
         this.itemsLayer.removeChild(background);
@@ -2166,7 +2412,7 @@ export class Engine {
    * hidden-by-search item should stay out of the export too). `cullItems()` undoes this. */
   private forceVisibleForExport(rect: Rect): void {
     const hiddenBySearch = (id: string) =>
-      this.searchMode === 'hide' && !!this.searchMatches && !this.searchMatches.has(id);
+      this.searchMode === 'hide' && !!this.searchMatches && !this.isMatch(id);
     for (const [id, card] of this.cards) {
       if (!rectsIntersect(rect, card) || hiddenBySearch(id)) continue;
       const sprite = this.sprites.get(id);
@@ -2442,6 +2688,7 @@ export class Engine {
     this.pulseStop?.();
     this.detachInput?.();
     this.detachSelectionInput?.();
+    this.detachTouchInput?.();
     this.unsubscribeCamera?.();
     if (this.textResolutionTimer !== null) window.clearTimeout(this.textResolutionTimer);
     if (this.texRetryTimer !== null) window.clearTimeout(this.texRetryTimer);

@@ -39,6 +39,7 @@ export const criterionColors = {
   movement: colors.cream,
   color: colors.lavender,
   manual: 0xffffff,
+  series: 0x7fc8d8,
 } as const;
 
 /** Map connection lines (Patch 2 · A1): a dark halo under a bolder line so they read on photos. */
@@ -139,6 +140,23 @@ export const noteGeometry = {
   textOffsetY: 5,
 } as const;
 
+/** A notebook page on a map, in world units. */
+export const pageGeometry = {
+  radius: 10,
+  spine: 14,
+  pad: 14,
+  gap: 6,
+  /** How much of the card the first picture of the page takes. */
+  pictureShare: 0.4,
+  titleSize: 18,
+  textSize: 14,
+  lineHeight: 19,
+  footerSize: 12,
+} as const;
+
+/** The dashed line around what is still a link, in world units. */
+export const linkFrame = { gap: 5, dash: 10, width: 3, color: colors.accent } as const;
+
 /** World-unit sizes and geometry — see §3.4, §4.6. */
 export const canvasGeometry = {
   /** Card corner radius in world units. Never drawn below 2px on screen. */
@@ -231,4 +249,33 @@ export const snap = {
   /** Cards considered at most, nearest first (the visible ones only). */
   maxTargets: 300,
   gapLabelFontSize: 11,
+} as const;
+
+const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
+
+/** Writing on boards and pages (Patch 4 · 4). Widths are in screen pixels at the zoom it is written
+ * at, so a line looks as thick as the one chosen. */
+export const inkStyle = {
+  colors: [
+    colors.text1,
+    colors.accent,
+    colors.danger,
+    colors.blush,
+    colors.sage,
+    colors.sky,
+    colors.lavender,
+    colors.canvas,
+  ].map(hex),
+  /** The eraser's are how wide a way it rubs out. */
+  widths: { pen: [2.5, 5, 10], highlighter: [12, 22, 36], eraser: [12, 24, 48] },
+  highlighterAlpha: 0.4,
+  /** Points nearer than this on the screen are left out. */
+  nearestPx: 1.5,
+  handlePx: 12,
+  /** Holding still this long at the end of a line makes it a clean shape. */
+  holdMs: 500,
+  /** A hand that holds still moves this much. */
+  holdPx: 6,
+  /** Nothing smaller becomes a shape, so dots and small letters stay as they are. */
+  shapePx: 28,
 } as const;

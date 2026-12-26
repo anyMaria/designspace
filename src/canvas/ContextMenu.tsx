@@ -1,3 +1,9 @@
+import { isInLibrary } from '@/lib/boardScope';
+import {
+  createAddToLibraryCommand,
+  createKeepOnBoardOnlyCommand,
+  createTakeAwayFromBoardCommand,
+} from '@/commands/boardScopeCommands';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Popover, Menu } from '@/design/components';
 import { placeMenu } from '@/lib/placeMenu';
@@ -21,6 +27,7 @@ import {
   createTrashCommand,
 } from '@/commands/itemCommands';
 import { createBackToInboxCommand } from '@/commands/itemTermCommands';
+import { createNotesToNotebookCommand, lastNotebook } from '@/commands/notebookCommands';
 import {
   createBoardFromItemsCommand,
   createRemoveFromBoardCommand,
@@ -44,6 +51,9 @@ import { ALIGN_LABEL, runAlignAction, type AlignAction } from './alignActions';
 import { contextMenuItemIds, type ContextMenuItemId } from './contextMenuItems';
 import type { Item } from '@/state/types';
 import { useEscape } from '@/app/useEscape';
+import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
+import { useThumbnailStore } from '@/state/thumbnailStore';
+import { getAllFiles, wayToFiles } from '@/features/downloads/getFiles';
 import { canFetchLinks, chooseLinkPicture, tryLinkAgain } from '@/features/import/linkPicture';
 
 /** Right-click menu for a canvas item — §2.4. "Create board from selection" (M4-2) and, while
@@ -85,6 +95,14 @@ export function ContextMenu({
   const currentBoardId = useBoardStore.getState().currentBoardId;
   const currentBoard = currentBoardId ? useBoardStore.getState().boards.get(currentBoardId) : null;
   const onBoard = currentBoard?.kind === 'board';
+
+  function getLinkFiles(): void {
+    onClose();
+    getAllFiles(
+      platform,
+      withFiles.map((i) => i.id),
+    );
+  }
 
   async function copyImage(): Promise<void> {
     onClose();
@@ -196,15 +214,32 @@ export function ContextMenu({
     if (!currentBoard) return;
     void useHistoryStore
       .getState()
-      .execute(createRemoveFromBoardCommand(platform, currentBoard.id, ids))
+      .execute(createTakeAwayFromBoardCommand(platform, currentBoard.id, ids).command)
       .then(() => {
-        useToastStore
-          .getState()
-          .show(ids.length > 1 ? `Removed ${ids.length} items from board` : 'Removed from board', {
-            actionLabel: en.toasts.undo,
-            onAction: () => void useHistoryStore.getState().undo(),
-          });
+        useToastStore.getState().show(en.boards.takenAway(ids.length), {
+          actionLabel: en.toasts.undo,
+          onAction: () => void useHistoryStore.getState().undo(),
+        });
       });
+  }
+
+  async function changeScope(toLibrary: boolean): Promise<void> {
+    onClose();
+    const { libraryBoardId, items } = useLibraryStore.getState();
+    if (!currentBoard || !libraryBoardId) return;
+    const moving = ids.filter((id) => {
+      const item = items.get(id);
+      return !!item && isInLibrary(item) !== toLibrary;
+    });
+    const command = toLibrary
+      ? await createAddToLibraryCommand(platform, libraryBoardId, moving)
+      : await createKeepOnBoardOnlyCommand(platform, libraryBoardId, currentBoard.id, moving);
+    await useHistoryStore.getState().execute(command);
+    const text = toLibrary ? en.boards.addedToLibrary : en.boards.keptOnlyHere;
+    useToastStore.getState().show(text(moving.length), {
+      actionLabel: en.toasts.undo,
+      onAction: () => void useHistoryStore.getState().undo(),
+    });
   }
 
   function makePalette(): void {
@@ -260,6 +295,33 @@ export function ContextMenu({
   function editNote(): void {
     onClose();
     useNoteEditStore.getState().open(state.itemId);
+  }
+
+  /** What comes after "Put back" and "Move to": a word about it, with a way back. */
+  function sayMoved(text: string): void {
+    useToastStore.getState().show(text, {
+      actionLabel: en.toasts.undo,
+      onAction: () => void useHistoryStore.getState().undo(),
+    });
+  }
+
+  function backToNotebook(): void {
+    onClose();
+    if (!currentBoardId) return;
+    void useHistoryStore
+      .getState()
+      .execute(createRemoveFromBoardCommand(platform, currentBoardId, ids))
+      .then(() => sayMoved(en.notebook.nowInNotebook(ids.length)));
+  }
+
+  function noteToNotebook(): void {
+    onClose();
+    if (!currentBoardId) return;
+    const { command, notebook } = createNotesToNotebookCommand(platform, ids, currentBoardId);
+    void useHistoryStore
+      .getState()
+      .execute(command)
+      .then(() => sayMoved(en.notebook.movedTo(notebook.name)));
   }
 
   function setNoteColor(color: NoteColor): void {
@@ -325,6 +387,7 @@ export function ContextMenu({
   const selectedItems = ids
     .map((id) => useLibraryStore.getState().items.get(id))
     .filter((i): i is Item => !!i);
+  const withFiles = selectedItems.filter((i) => wayToFiles(platform, i));
 
   const collectionName =
     selectedItems.find((i) => !!i.fontCollection)?.title ?? en.fontCollection.defaultName;
@@ -385,6 +448,42 @@ export function ContextMenu({
         void chooseLinkPicture(platform, state.itemId);
       },
     },
+    'link-get-file': { id: 'link-get-file', label: en.downloads.getFile, onSelect: getLinkFiles },
+    'link-get-files': {
+      id: 'link-get-files',
+      label: en.downloads.getMany(withFiles.length),
+      onSelect: getLinkFiles,
+    },
+    'video-thumbnail': {
+      id: 'video-thumbnail',
+      label: en.thumbnail.choose,
+      onSelect: () => {
+        onClose();
+        useThumbnailStore.getState().open(state.itemId);
+      },
+    },
+    'add-to-series': {
+      id: 'add-to-series',
+      label: en.series.addTo,
+      onSelect: () => {
+        onClose();
+        usePlaygroundUiStore.getState().openSeries(
+          null,
+          selectedItems.map((i) => i.id),
+        );
+      },
+    },
+    'add-to-page': {
+      id: 'add-to-page',
+      label: en.notebook.addTo,
+      onSelect: () => {
+        onClose();
+        usePlaygroundUiStore.getState().openNotebook(
+          null,
+          selectedItems.map((i) => i.id),
+        );
+      },
+    },
     'link-try-again': {
       id: 'link-try-again',
       label: en.link.tryAgain,
@@ -392,6 +491,17 @@ export function ContextMenu({
         onClose();
         void tryLinkAgain(platform, state.itemId);
       },
+    },
+    'open-page': { id: 'open-page', label: en.notebook.openPage, onSelect: editNote },
+    'back-to-notebook': {
+      id: 'back-to-notebook',
+      label: en.notebook.putBack,
+      onSelect: backToNotebook,
+    },
+    'note-to-notebook': {
+      id: 'note-to-notebook',
+      label: en.notebook.toNotebook(lastNotebook()?.name ?? en.notebook.firstNotebook),
+      onSelect: noteToNotebook,
     },
     'edit-note': { id: 'edit-note', label: en.notes.edit, onSelect: editNote },
     'copy-image': {
@@ -455,6 +565,16 @@ export function ContextMenu({
       label: en.boards.createFromSelection,
       onSelect: createBoard,
     },
+    'add-to-library': {
+      id: 'add-to-library',
+      label: en.boards.addToLibrary,
+      onSelect: () => void changeScope(true),
+    },
+    'keep-on-board-only': {
+      id: 'keep-on-board-only',
+      label: en.boards.keepOnlyHere,
+      onSelect: () => void changeScope(false),
+    },
     'remove-from-board': {
       id: 'remove-from-board',
       label: en.boards.removeFromBoard,
@@ -491,9 +611,16 @@ export function ContextMenu({
             aria-label="Item"
             items={contextMenuItemIds(selectedItems, {
               onBoard,
+              boardId: currentBoardId,
               cropped,
               inCollection: !!memberOf,
               canFetchLinks: canFetchLinks(platform),
+              filesFrom:
+                withFiles.length === 0
+                  ? null
+                  : withFiles.length === 1 && wayToFiles(platform, withFiles[0]) === 'direct'
+                    ? 'direct'
+                    : 'page',
             }).map((id) => entries[id])}
           />
         </Popover>

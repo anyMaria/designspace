@@ -20,6 +20,7 @@ const CRITERION_LABEL: Record<Criterion, string> = {
   tag: en.connections.criterionTag,
   color: en.connections.criterionColor,
   manual: en.connections.criterionManual,
+  series: en.connections.criterionSeries,
 };
 
 const css = (n: number) => `#${n.toString(16).padStart(6, '0')}`;

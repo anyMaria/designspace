@@ -3202,3 +3202,191 @@ All twelve tasks (A1–A12) landed, one commit each. Deviations and notes:
 - **Putting the AI back** means reverting the A6 commit.
 - **Snapping setting:** moved to the library settings (`meta.settings`, key `snapping`, default on) as the owner asked; it
   replaces the old `aiEnabled` key. Settings → Canvas writes it at once.
+
+## Phone and iPad sync (v0.20.0)
+
+The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
+
+- **Network rule changed.** The owner asked for sync, so `CLAUDE.md` now allows background network for it, only after they
+  connected their own Cloudflare account, and never in Offline mode. The webview's CSP is unchanged: requests go through Rust.
+- **One log, not a merge on the server.** The Worker orders changes and stores files. All merging is in `src/sync`, which the
+  PC and the web app share, so it is tested once and the Worker rarely needs a new version.
+- **The Worker's database is a Durable Object, not D1.** The key Cloudflare makes for deploys from GitHub may not create a D1
+  database, so the owner's first deploy would have stopped with an error. A Durable Object needs no extra permission or id.
+- **HEIC becomes JPEG on the phone.** Windows can't show Apple's format without a paid extension. The JPEG has the full size
+  and becomes the "original" in the library. HEIC files that a Shortcut sends are left to a phone, which converts them.
+- **Delete forever is only on the PC,** because it has the originals and a Recycle Bin. So are backups, folder import and
+  fetching a link's picture; a link added on a phone gets its title and picture when the PC is on.
+- **Videos the PC can't play** (HEVC) play as their lighter copy in Focus view. Videos the PC can't convert go up as they are
+  when they are under 50 MB.
+- **The phone has its own screens, the iPad the PC's.** The border is 700 px on the short side. On an iPad held upright the
+  minimap is hidden and the dock moves beside the panel.
+- **Touch is translated, not rewritten.** `touchInput.ts` stops touches before the map's mouse logic and passes on what they
+  mean. Only selected cards and handles can be dragged, so moving around never moves a card by accident.
+- **A new web version** is fetched in the background and shows the next time the app opens.
+- **Previews that arrive after their item** get a new URL (`thumbVersion`), because the first request has already failed.
+- `?sync=dev` lets the browser build play the PC for tests (`devSync.ts`). The desktop app never uses it.
+- `@noble/hashes` is pinned: it hashes files piece by piece in the web app, where `crypto.subtle` needs the whole file.
+
+## What is added on a board stays on it (v0.21.0)
+
+- **The plan said otherwise.** Media added on a board also landed on the Library map (plan §2.3). The owner reported it as a
+  bug: a board is a separate place. Now media get `items.origin_board_id`, as notes and swatches always did. The column is
+  already synced, so there is no migration.
+- **Left out of the Library everywhere:** its map, list, search, Inbox, Suggestions and Rediscover, on the PC and the phone.
+- **Things added before v0.21.0 are not moved.** The app can't tell a duplicate the owner wanted from one they didn't.
+  Right-click → **Keep only on this board** cleans up a selection; **Add to Library** does the opposite.
+- **Removing a board-only item from its board** puts it in the Trash, because it would be nowhere otherwise.
+- **Adding something that is already in the library** while a board is open places it on that board.
+- **Undoing "New board"** puts the board in the Trash instead of deleting its row when something belongs to it.
+- What arrives from the phone by itself still goes to the Library.
+
+## Patch 4 · Part 1: Quick add and videos from links (v0.22.0)
+
+- **MyJDownloader's service is a second background connection.** The owner asked for it and signs in once. Requests go
+  through Rust, only while files of a link are being fetched or Settings is open, and never in Offline mode. Links the owner
+  adds are sent to it encrypted, as its protocol requires.
+- **The clipboard is watched only while "Collect while I copy" is on.** Windows' counter of copies is read; the contents are
+  read only after it changed.
+- **A post that answers with a sign-in page** keeps its own address and title instead of the sign-in page's.
+- **Downloads go on after a restart:** `link_meta.files = 'wanted'` marks the link; the job's id is the link's.
+- **Not tested with a real JDownloader or real Instagram links.** The protocol is checked against `myjdapi`'s values.
+
+## Patch 4 · Part 2: series templates (v0.23.0)
+
+- **One migration (007) holds the tables of parts 2, 3 and 4**, so there is one update of the database and of syncing.
+- **After an update a device reads everything from Cloudflare once more** (`SyncEngine.readAgainAfterUpdate`). A device on
+  the old version skips tables and fields it doesn't know and moves on; without this it would never see them.
+- **A series keeps its own copy of its template**, with the text of a part stored by field id. Removing a field hides its
+  text, and undo shows it again.
+- **Stacks are only on the Library map.** On a board the parts are what the owner is working with, so they stay apart.
+- **File names that differ only in capitals and extension** (`QuickAdd.tsx`, `quickAdd.ts`) break the build on Windows.
+  `src/test/fileNames.test.ts` looks for them.
+
+## Patch 4 · Part 3: the notebook (v0.24.0)
+
+- **Pages are notes, not a new kind of item**, so nothing that knows notes had to learn about them. Opening one for editing
+  anywhere (`noteEditStore.open`) opens the notebook.
+- **Pictures that are taken off a page** go to the Trash when the page is closed on the device where that happened, and only
+  when no other page has them. A device never tidies up by itself: a page that hasn't arrived yet could still need them.
+- **Connections of a page are read from its text** and not stored, so they can't disagree with it.
+- **Card text is cut at 40 lines**, because Pixi draws a card's text as one picture.
+- **TipTap stays at 3.31.3** with the packages that match it. Moving all of it to a newer version is its own change.
+
+## Patch 4 · Part 4: writing with Apple Pencil (v0.25.0)
+
+- **"Disable it easily when I don't need to see it"** is read as one button that hides all writing on this device. The writing
+  itself stays, and other devices keep showing it.
+- **Writing is drawn on its own canvas over the map**, not in Pixi: `perfect-freehand` gives an outline, which Canvas 2D fills
+  as it is. When drawing all of it takes long, a moving map takes the picture of it along and draws it again once it is still.
+- **Writing is always above the cards** and isn't attached to them. Moving a card leaves the writing where it is.
+- **The Pencil starts writing by itself on boards only.** On the Library map it stays a pointer until the pen is chosen.
+- **Not tested with a real Apple Pencil.** Pen, finger and mouse were tested with simulated events in Chromium. Safari's way of
+  telling a Pencil from a finger (`touchType`) was not tried on a device.
+
+## Patch 4 · Part 5: the second round (v0.26.0)
+
+- **Converting stays on the owner's PC.** They expected it on the server. JDownloader is a desktop program, a Cloudflare Worker
+  can't run it, and sites block rented servers often. The phone and iPad ask, and the PC converts.
+- **Links that JDownloader already had were lost.** Its clipboard monitoring takes a copied link first, and then ignores the same
+  link from the app. After four rounds without an answer the app takes those links over (`jd_adopt`): it moves them to its own
+  package and folder.
+- **"Collecting" is ignored after a while.** JDownloader says it for all links together, so one slow page held up every other.
+- **A failed try is remembered on the link** (`link_meta.filesProblem`) instead of in a message that goes away. Pages that
+  have no video fail silently when nobody asked for them.
+- **Thumbnails sync as pictures**, as before. `poster_ms = -1` says that the thumbnail is a picture; on the PC `cover_path` is the
+  file it was made from, so it can be made again. The picture gets the shape of the video, because that is the shape of its card.
+- **A post's own picture is only used when no other link has the same one**, because some sites answer with their logo.
+- **Two space switchers were on screen while Quick add was open**, and both answered a click ("Library shows twice"). Now only the
+  one on top does.
+- **The Drawing block of part 4 stays**, and handwriting on a page makes such blocks, so older pages and older versions of the app
+  understand each other.
+- **The owner asked for pushes to `main` without a pull request** (2026-12-25), after the tests pass.
+- **Not tested:** a real Pencil, a real JDownloader, real posts, and the small window's corners on Windows.
+
+## Claude, and links from other apps (v0.27.0)
+
+- **Claude works through the owner's own Worker**, with a switch for each notebook and board. See `docs/CLAUDE_PLAN.md`. This changes
+  two rules: what the owner shares can be read by Claude, and the Worker fetches a picture when Claude adds it.
+- **What Claude adds isn't on the undo list of the app**, because it arrives while the owner does something else, and Ctrl+Z would take
+  it away by surprise. The message about it has its own Undo.
+- **The MCP server is written by hand** (one file) instead of with the SDK: it has no sessions and only nine tools.
+- **`marked` reads Claude's Markdown**; the app turns it into page blocks itself, so nothing that a page can't hold gets in. Tables
+  become lists.
+- **The Shortcut refused links.** It sends what is shared as a file, and the Worker only took pictures, videos, fonts and PDFs that way.
+  Now it finds the address in plain text, in Apple's link files and in a web page. A new step in the Shortcut (`X-Link`) says it
+  directly. A Shortcut that was made before keeps working.
+- **Links are kept without tracking** (`igsh`, `utm_…`), and a sent link that is there already isn't added again, also when its video
+  was made and the link itself is gone.
+- **Who made it** goes into Artist when that is empty: from the site's public oEmbed answer (YouTube, TikTok, Vimeo, X, Pinterest), from
+  the page, or from the address. Instagram says it only in the title and description of a page, and not always.
+- **YouTube's cookie page** no longer stands in for the video's title: the oEmbed answer is used.
+- **Not tested:** the real Claude app, a real Shortcut, and the real sites (they can't be reached from where this was built).
+
+## A Shortcut that needs no options (v0.27.1)
+
+- **One address instead of method, headers and body.** On the owner's iPad and iPhone the arrow that opens those options of "Get
+  Contents of URL" does nothing. Now the Shortcut opens `/api/send/<key>?` with the shared link behind it: a plain GET, which is
+  what the action does by itself. The link arrives whole, encoded or not, also from inside a sentence.
+- **The key is in the address.** Accepted because it can only add, travels over HTTPS, isn't logged by the Worker and can be signed out
+  in the list of devices. The address does nothing for the key of a PC or a phone.
+- **Only links this way.** A GET can't carry a picture. With the method set to POST the same address takes files too. Shortcuts made
+  with the older steps (`/api/inbox`) keep working.
+- **The steps are in English and French**, with the names of the buttons in that language. They start in the device's language.
+- **Not tested:** the real Shortcuts app.
+
+## Links to the owner's own pictures (v0.28.0)
+
+- **Claude can name what is on a shared mood board**, as the owner does with @ (`[name](item:<id>)`), or show it on the page. Asked for
+  on 2026-12-26. Before, Claude could only put new pictures from the web on a page.
+- **The name in the sentence is Claude's**, because pictures are often called "image". The title of the picture stays as it is.
+- **An app from before this version doesn't get these steps**, nor what comes after them, because it would turn the links into plain
+  words. They wait until an updated device syncs.
+- **The @ list also finds what is only on a mood board.** What is only on another page stays out, as does the list of the Library.
+
+## Previews, covers and series in the connections (v0.29.0)
+
+- **JDownloader takes apart pages it doesn't know** and hands over their icons. Pictures under 320 pixels on both sides are never kept,
+  and on a page with one video a picture alone isn't either: the link stays. The repair of links that were already replaced runs
+  once per library, and what it takes away is in the Trash.
+- **The details panel is a flex column**, so anything in it that hides its overflow must not shrink (`flexShrink: 0`).
+- **Unfolding a series** on the Library map changes nothing in the data. It lasts as long as Series is on in the connections.
+- **Icons are emoji**, typed or chosen: nothing to download, and they sync as text.
+- **A cover's picture is an item**, like the pictures on a page. From the device it belongs to the notebook, not to the Library.
+- **Migration 010** adds `items.icon`, `notebooks.icon` and `notebooks.cover_id`. A device with an older version ignores them, and
+  what was chosen before it is updated doesn't reach it. A color of one's own shows there as cream.
+- **While writing by hand the editor is read-only.** Scribble on iPadOS looks for fields that can be typed in, and ignores
+  `preventDefault` on pointer events.
+- **A link counts as still a link** when its address is one of a video or post, or when converting it was asked for. A post on X or
+  Reddit where nothing was found is an ordinary link.
+- **Looking for JDownloader again** happens every two minutes, and only while links are waiting for it.
+- **Not tested:** real JDownloader and YouTube, a real Pencil, and the owner's own library.
+
+## Links reach JDownloader again (v0.29.1)
+
+- **The cause:** v0.26.0 renamed `jd_status` to `jd_statuses` and added `jd_adopt` and `quick_window_next_corner`, but not to the
+  lists in `src-tauri/build.rs` and `src-tauri/capabilities/default.json`. Tauri then refuses the command, so no link was handed to
+  JDownloader from v0.26.0 to v0.29.0. Found in the log of the owner's PC on 2026-12-26.
+- **`src/platform/tauri/commands.test.ts` compares the three lists**, and the commands the app calls. The browser build can't notice
+  this, and neither can the Rust tests.
+- **A failure always has a reason**, also on the link itself, when it isn't one of those the app knows.
+- **Links that failed because of this are tried again by themselves**, once, as soon as JDownloader is there. They are recognized by
+  an `unknown` without a reason.
+- **`availableOfflineCount` comes back as `offlineCount`** in JDownloader's answer, so a post that is gone was only given up on after
+  a minute, as "nothing found".
+- **Not tested:** a YouTube link in the owner's JDownloader. Its logs show it was never asked for one.
+
+## A series doesn't hide its items, and undo in order (v0.29.2)
+
+- **Series are no longer stacked on the Library map by themselves.** The owner added 22 videos to a series on 2026-12-26, and all but
+  one went behind the first card: it looked like a loss. Stacks are now a setting (`stackSeries`), off at first. It isn't
+  synced, because that would take a migration.
+- **Adding several items to a series says so**, with Undo beside it.
+- **Changes, undo and redo run one after the other.** Before, Ctrl+Z during a big change took back the change before it, and
+  pressing it twice quickly could run the same undo twice and drop a step.
+- **A group of commands is all or nothing:** when one fails, the ones before it are taken back.
+- **Ctrl+Z in a field is for the text only while there is typing to take back.** Otherwise it takes back the last change. Pages and
+  notes keep their own undo.
+- **Leaving a field in Details without changing it is no step.** It used to be one, so Ctrl+Z seemed to do nothing, and it emptied
+  redo. With items of several artists selected, leaving the empty Artist field also erased all their artists.
+- **The steps are still forgotten when the app closes or opens another library.** When there are none, Ctrl+Z says so.

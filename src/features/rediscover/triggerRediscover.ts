@@ -1,3 +1,4 @@
+import { isInLibrary } from '@/lib/boardScope';
 import type { Engine } from '@/canvas/Engine';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useToastStore } from '@/state/toastStore';
@@ -9,7 +10,7 @@ import { en } from '@/i18n/en';
  * it, flies to it and makes it pulse. A toast explains the no-op when nothing qualifies (fewer
  * than 30 days old, or everything's been viewed recently) rather than silently doing nothing. */
 export function triggerRediscover(engine: Engine | null): void {
-  const items = [...useLibraryStore.getState().items.values()];
+  const items = [...useLibraryStore.getState().items.values()].filter(isInLibrary);
   const picked = pickRediscoverItem(items, Date.now());
   if (!picked) {
     useToastStore.getState().show(en.toasts.nothingToRediscover);

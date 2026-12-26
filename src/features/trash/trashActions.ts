@@ -1,6 +1,7 @@
 import type { DbRow, Platform } from '@/platform/types';
 import type { Item } from '@/state/types';
 import { rowToItem } from '@/db/rowMapping';
+import { isRemotePath } from '@/sync/paths';
 import { logger } from '@/lib/logger';
 
 export const AUTO_PURGE_DAYS = 30;
@@ -38,7 +39,7 @@ export async function deleteForever(platform: Platform, ids: string[]): Promise<
     ...new Set(
       [...rows, ...fontRows]
         .map((r) => r.file_path as string | null)
-        .filter((p): p is string => !!p),
+        .filter((p): p is string => !!p && !isRemotePath(p)),
     ),
   ];
 

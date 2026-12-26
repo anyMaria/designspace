@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useToastStore } from '@/state/toastStore';
+import { useInkUiStore } from '@/state/inkUiStore';
 import { Toast } from '@/design/components';
 
 /** Renders the toast stack (§2.16 "every destructive action shows a toast with Undo") —
@@ -7,6 +8,7 @@ import { Toast } from '@/design/components';
 export function ToastHost() {
   const toasts = useToastStore((s) => s.toasts);
   const dismiss = useToastStore((s) => s.dismiss);
+  const writing = useInkUiStore((s) => s.tool !== null);
 
   useEffect(() => {
     const timers = toasts
@@ -21,10 +23,13 @@ export function ToastHost() {
     <div
       style={{
         position: 'absolute',
-        bottom: 'calc(var(--space-4) + var(--hit-target-min) + var(--space-4))',
+        // Above the writing tools too, which are up to two rows.
+        bottom: `calc(var(--space-4) + var(--hit-target-min) + var(--space-4) + ${writing ? '2 * var(--space-7)' : '0px'})`,
         left: '50%',
         transform: 'translateX(-50%)',
-        zIndex: 3,
+        width: 'max-content',
+        maxWidth: 'calc(100% - 2 * var(--space-3))',
+        zIndex: 40, // over every full-window view
         display: 'flex',
         flexDirection: 'column',
         gap: 'var(--space-2)',

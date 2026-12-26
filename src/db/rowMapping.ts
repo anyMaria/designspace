@@ -12,10 +12,16 @@ import type {
   ItemKind,
   SwatchColor,
   ItemStatus,
+  InkStroke,
+  InkTool,
   ItemTerm,
   ManualConnection,
+  Notebook,
   PaletteEntry,
   Placement,
+  Series,
+  SeriesPart,
+  SeriesTemplate,
   Term,
   TermVia,
 } from '@/state/types';
@@ -73,6 +79,10 @@ export function rowToItem(row: DbRow): Item {
     thumbV: Number(row.thumb_v ?? 0),
     color: asNullableString(row.color),
     originBoardId: asNullableString(row.origin_board_id),
+    partId: asNullableString(row.part_id),
+    notebookId: asNullableString(row.notebook_id),
+    pageSort: asNullableNumber(row.page_sort),
+    icon: asNullableString(row.icon),
     durationMs: asNullableNumber(row.duration_ms),
     posterMs: asNullableNumber(row.poster_ms),
     pageCount: asNullableNumber(row.page_count),
@@ -189,5 +199,63 @@ export function rowToFontFile(row: DbRow): FontFile {
     status: asString(row.status ?? 'pending'),
     createdAt: asString(row.created_at),
     deletedAt: asNullableString(row.deleted_at),
+  };
+}
+
+export function rowToSeries(row: DbRow): Series {
+  return {
+    id: asString(row.id),
+    name: asString(row.name),
+    topic: asString(row.topic),
+    creator: asString(row.creator),
+    template: asJson<SeriesTemplate>(row.template) ?? {
+      id: '',
+      name: '',
+      partName: '',
+      canBeDone: false,
+      fields: [],
+    },
+    termIds: asJson<string[]>(row.term_ids) ?? [],
+    createdAt: asString(row.created_at),
+    updatedAt: asString(row.updated_at),
+    deletedAt: asNullableString(row.deleted_at),
+  };
+}
+
+export function rowToSeriesPart(row: DbRow): SeriesPart {
+  return {
+    id: asString(row.id),
+    seriesId: asString(row.series_id),
+    sort: Number(row.sort ?? 0),
+    title: asString(row.title),
+    done: Number(row.done ?? 0) === 1,
+    notes: asJson<Record<string, string>>(row.notes) ?? {},
+    createdAt: asString(row.created_at),
+  };
+}
+
+export function rowToNotebook(row: DbRow): Notebook {
+  return {
+    id: asString(row.id),
+    name: asString(row.name),
+    color: asString(row.color),
+    icon: asNullableString(row.icon),
+    coverId: asNullableString(row.cover_id),
+    sort: Number(row.sort ?? 0),
+    createdAt: asString(row.created_at),
+    updatedAt: asString(row.updated_at),
+    deletedAt: asNullableString(row.deleted_at),
+  };
+}
+
+export function rowToInk(row: DbRow): InkStroke {
+  return {
+    id: asString(row.id),
+    boardId: asString(row.board_id),
+    tool: asString(row.tool) as InkTool,
+    color: asString(row.color),
+    width: Number(row.width),
+    points: asJson<number[]>(row.points) ?? [],
+    createdAt: asString(row.created_at),
   };
 }

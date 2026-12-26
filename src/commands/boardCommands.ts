@@ -1,3 +1,4 @@
+import { noteGeometry } from '@/design/tokens';
 import { fontCollectionRows, fontCollectionSize } from '@/lib/fontCollection';
 import type { Platform } from '@/platform/types';
 import type { DbStatement } from '@/platform/types';
@@ -12,6 +13,29 @@ import type { Board, Placement } from '@/state/types';
 /** §2.11 Boards gallery commands — create/rename/duplicate/delete/restore. Delete is soft (sets
  * `deleted_at`, like items' own Trash) so it's undoable and the gallery can offer Restore;
  * boards aren't purged from here (no board-purge UX exists yet, unlike items' Recycle Bin). */
+
+/** Undoing "Create board". Once something was added on the board, its row (in the Trash by now) still
+ * belongs to it, so the board goes to the Trash too; an unused one disappears. */
+async function unmakeBoard(platform: Platform, board: Board): Promise<void> {
+  const [used] = await platform.db.select('SELECT 1 FROM items WHERE origin_board_id = ? LIMIT 1', [
+    board.id,
+  ]);
+  if (!used) {
+    useBoardStore.getState().removeBoard(board.id);
+    await platform.db.execute('DELETE FROM boards WHERE id = ?', [board.id]);
+    return;
+  }
+  const now = new Date().toISOString();
+  useBoardStore.getState().upsertBoard({ ...board, deletedAt: now, updatedAt: now });
+  await platform.db.execute('UPDATE boards SET deleted_at = ?, updated_at = ? WHERE id = ?', [
+    now,
+    now,
+    board.id,
+  ]);
+}
+
+/** For redo after `unmakeBoard` kept the row. */
+const BRING_BACK = 'ON CONFLICT (id) DO UPDATE SET deleted_at = NULL';
 
 /** Returns the `Board` alongside its `Command` — callers (the switcher's "+ New board", the
  * gallery's empty-state action) need the new id right away, to select it as the current space,
@@ -37,13 +61,13 @@ export function createCreateBoardCommand(
     do: async () => {
       useBoardStore.getState().upsertBoard(board);
       await platform.db.execute(
-        "INSERT INTO boards (id, kind, name, created_at, updated_at) VALUES (?, 'board', ?, ?, ?)",
+        `INSERT INTO boards (id, kind, name, created_at, updated_at)
+         VALUES (?, 'board', ?, ?, ?) ${BRING_BACK}`,
         [board.id, board.name, board.createdAt, board.updatedAt],
       );
     },
     undo: async () => {
-      useBoardStore.getState().removeBoard(board.id);
-      await platform.db.execute('DELETE FROM boards WHERE id = ?', [board.id]);
+      await unmakeBoard(platform, board);
     },
   };
 
@@ -83,7 +107,8 @@ export function createBoardFromItemsCommand(
       useBoardStore.getState().upsertBoard(board);
       const statements: DbStatement[] = [
         {
-          sql: "INSERT INTO boards (id, kind, name, source_filter, created_at, updated_at) VALUES (?, 'board', ?, ?, ?, ?)",
+          sql: `INSERT INTO boards (id, kind, name, source_filter, created_at, updated_at)
+                VALUES (?, 'board', ?, ?, ?, ?) ${BRING_BACK}`,
           params: [
             board.id,
             board.name,
@@ -104,7 +129,7 @@ export function createBoardFromItemsCommand(
       const addedAt = new Date().toISOString();
       for (const rect of rects) {
         statements.push({
-          sql: 'INSERT INTO placements (board_id, item_id, x, y, w, h, z, added_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
+          sql: 'INSERT OR IGNORE INTO placements (board_id, item_id, x, y, w, h, z, added_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
           params: [board.id, rect.id, rect.x, rect.y, rect.w, rect.h, addedAt],
         });
       }
@@ -112,8 +137,7 @@ export function createBoardFromItemsCommand(
       await platform.db.batch(statements);
     },
     undo: async () => {
-      useBoardStore.getState().removeBoard(board.id);
-      await platform.db.execute('DELETE FROM boards WHERE id = ?', [board.id]);
+      await unmakeBoard(platform, board);
     },
   };
 
@@ -147,10 +171,8 @@ export function createRenameBoardCommand(
 }
 
 /** Deep-copies the board row plus its placements (frames are no longer a feature, Patch 2 · D2:
- * old frame rows stay in the database, unused, and are not copied). Board-scoped notes/swatches are `items` rows of their own
- * (`origin_board_id`) — M4's later Notes sub-task should extend this to clone those items too;
- * until then a duplicated board carries over any image/video/etc. placements but not board-only
- * notes, logged in DECISIONS.md so it isn't mistaken for an oversight later. */
+ * old frame rows stay in the database, unused, and are not copied). What belongs to the
+ * first board only is shown on the copy too, not doubled. */
 export function createDuplicateBoardCommand(
   platform: Platform,
   boardId: string,
@@ -174,7 +196,8 @@ export function createDuplicateBoardCommand(
     do: async () => {
       useBoardStore.getState().upsertBoard(copy);
       await platform.db.execute(
-        "INSERT INTO boards (id, kind, name, source_filter, settings, camera, created_at, updated_at) VALUES (?, 'board', ?, ?, ?, ?, ?, ?)",
+        `INSERT INTO boards (id, kind, name, source_filter, settings, camera, created_at, updated_at)
+         VALUES (?, 'board', ?, ?, ?, ?, ?, ?) ${BRING_BACK}`,
         [
           copy.id,
           copy.name,
@@ -204,7 +227,7 @@ export function createDuplicateBoardCommand(
       );
       for (const p of placementRows) {
         statements.push({
-          sql: 'INSERT INTO placements (board_id, item_id, x, y, w, h, z, crop_x, crop_y, parent_id, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          sql: 'INSERT OR IGNORE INTO placements (board_id, item_id, x, y, w, h, z, crop_x, crop_y, parent_id, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           params: [
             copy.id,
             p.item_id,
@@ -221,11 +244,21 @@ export function createDuplicateBoardCommand(
         });
       }
 
+      const lines = await platform.db.select<{ id: string }>(
+        'SELECT id FROM ink WHERE board_id = ?',
+        [boardId],
+      );
+      for (const { id } of lines)
+        statements.push({
+          sql: `INSERT INTO ink (id, board_id, tool, color, width, points, created_at)
+                SELECT ?, ?, tool, color, width, points, created_at FROM ink WHERE id = ?`,
+          params: [newId(), copy.id, id],
+        });
+
       if (statements.length > 0) await platform.db.batch(statements);
     },
     undo: async () => {
-      useBoardStore.getState().removeBoard(copy.id);
-      await platform.db.execute('DELETE FROM boards WHERE id = ?', [copy.id]);
+      await unmakeBoard(platform, copy);
     },
   };
 
@@ -335,9 +368,11 @@ export function createAddToBoardCommand(
   const item = useLibraryStore.getState().items.get(itemId);
   const aspect = item?.width && item?.height ? item.width / item.height : 1;
   const size =
-    aspect >= 1
-      ? { w: PLACEHOLDER_SIZE, h: PLACEHOLDER_SIZE / aspect }
-      : { w: PLACEHOLDER_SIZE * aspect, h: PLACEHOLDER_SIZE };
+    item?.kind === 'note'
+      ? { w: noteGeometry.defaultW, h: noteGeometry.defaultH }
+      : aspect >= 1
+        ? { w: PLACEHOLDER_SIZE, h: PLACEHOLDER_SIZE / aspect }
+        : { w: PLACEHOLDER_SIZE * aspect, h: PLACEHOLDER_SIZE };
   const pos = findFreeSpot(dropPoint, size, isOccupied);
   const placement: Placement = {
     boardId,
