@@ -10,7 +10,7 @@ use futures_util::StreamExt;
 use reqwest::redirect::Policy;
 use reqwest::{Client, Response, Url};
 use scraper::{Html, Selector};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use tauri::State;
 
@@ -39,6 +39,8 @@ pub struct LinkMeta {
     /// downloads as an image. `image_url` is the first of them.
     pub image_candidates: Vec<String>,
     pub favicon_url: Option<String>,
+    /// Who made what the page shows, when it says so.
+    pub author: Option<String>,
 }
 
 fn client() -> AppResult<Client> {
@@ -150,6 +152,51 @@ fn collect_image_value(value: &serde_json::Value, out: &mut Vec<String>) {
     }
 }
 
+/// The name of the author or creator in a JSON-LD block, wherever it is.
+fn json_ld_author(value: &serde_json::Value) -> Option<String> {
+    fn name_of(value: &serde_json::Value) -> Option<String> {
+        match value {
+            serde_json::Value::String(s) => Some(s.trim().to_string()),
+            serde_json::Value::Array(items) => items.iter().find_map(name_of),
+            serde_json::Value::Object(map) => map.get("name").and_then(name_of),
+            _ => None,
+        }
+        .filter(|s| !s.is_empty())
+    }
+    match value {
+        serde_json::Value::Object(map) => ["author", "creator"]
+            .iter()
+            .find_map(|key| map.get(*key).and_then(name_of))
+            .or_else(|| map.values().find_map(json_ld_author)),
+        serde_json::Value::Array(items) => items.iter().find_map(json_ld_author),
+        _ => None,
+    }
+}
+
+fn json_ld(doc: &Html) -> Vec<serde_json::Value> {
+    let Ok(sel) = Selector::parse(r#"script[type="application/ld+json"]"#) else {
+        return Vec::new();
+    };
+    doc.select(&sel)
+        .filter_map(|el| {
+            let body: String = el.text().collect();
+            serde_json::from_str(body.trim()).ok()
+        })
+        .collect()
+}
+
+fn author(doc: &Html) -> Option<String> {
+    json_ld(doc)
+        .iter()
+        .find_map(json_ld_author)
+        .or_else(|| attr(doc, r#"[itemprop="author"] [itemprop="name"]"#, "content"))
+        .or_else(|| attr(doc, r#"meta[name="author"]"#, "content"))
+        .or_else(|| attr(doc, r#"meta[property="article:author"]"#, "content"))
+        // Some sites put the address of a profile there.
+        .filter(|name| !name.contains("://"))
+        .map(|name| name.chars().take(200).collect())
+}
+
 /// The largest apple-touch-icon of at least `MIN_TOUCH_ICON_PX`. An icon with no `sizes` counts
 /// as 180 px (what iOS assumes for a lone icon).
 fn best_touch_icon(doc: &Html) -> Option<String> {
@@ -190,13 +237,8 @@ fn image_candidates(base: &Url, doc: &Html) -> Vec<String> {
     }
     raw.extend(attr_all(doc, r#"link[rel="image_src"]"#, "href"));
     raw.extend(attr_all(doc, r#"meta[itemprop="image"]"#, "content"));
-    if let Ok(sel) = Selector::parse(r#"script[type="application/ld+json"]"#) {
-        for el in doc.select(&sel) {
-            let body: String = el.text().collect();
-            if let Ok(value) = serde_json::from_str::<serde_json::Value>(body.trim()) {
-                json_ld_images(&value, &mut raw);
-            }
-        }
+    for value in json_ld(doc) {
+        json_ld_images(&value, &mut raw);
     }
     raw.extend(best_touch_icon(doc));
 
@@ -249,33 +291,62 @@ fn youtube_thumbnail(url: &Url) -> Option<String> {
     youtube_id(url).map(|id| format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"))
 }
 
-/// True for `vimeo.com/<digits>` style links (the picture comes from Vimeo's oEmbed answer).
-fn is_vimeo_video(url: &Url) -> bool {
-    let host = url.host_str().unwrap_or("").trim_start_matches("www.");
-    host == "vimeo.com"
-        && url
-            .path_segments()
-            .map(|mut s| s.any(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())))
-            .unwrap_or(false)
+/// Sites that tell anyone, without an account, what a post is called, who made it and what it looks
+/// like: their public oEmbed address.
+fn oembed_endpoint(url: &Url) -> Option<Url> {
+    let host = url.host_str()?.trim_start_matches("www.");
+    let is = |site: &str| host == site || host.ends_with(&format!(".{site}"));
+    let endpoint = if is("vimeo.com") {
+        "https://vimeo.com/api/oembed.json"
+    } else if youtube_id(url).is_some() {
+        "https://www.youtube.com/oembed?format=json"
+    } else if is("tiktok.com") {
+        "https://www.tiktok.com/oembed"
+    } else if is("x.com") || is("twitter.com") {
+        "https://publish.twitter.com/oembed?omit_script=1"
+    } else if host.starts_with("pinterest.") || host.contains(".pinterest.") {
+        "https://www.pinterest.com/oembed.json"
+    } else {
+        return None;
+    };
+    let mut endpoint = Url::parse(endpoint).ok()?;
+    endpoint.query_pairs_mut().append_pair("url", url.as_str());
+    Some(endpoint)
 }
 
-async fn vimeo_thumbnail(url: &Url) -> Option<String> {
-    let endpoint = Url::parse_with_params(
-        "https://vimeo.com/api/oembed.json",
-        &[("url", url.as_str())],
-    )
-    .ok()?;
-    let res = client()
-        .ok()?
-        .get(endpoint)
-        .send()
+#[derive(Debug, Default, Deserialize)]
+struct Oembed {
+    title: Option<String>,
+    author_name: Option<String>,
+    thumbnail_url: Option<String>,
+}
+
+async fn oembed(endpoint: Url) -> Option<Oembed> {
+    let res = client().ok()?.get(endpoint).send().await.ok()?;
+    let bytes = read_capped(res.error_for_status().ok()?, MAX_HTML_BYTES)
         .await
-        .ok()?
-        .error_for_status()
         .ok()?;
-    let bytes = read_capped(res, MAX_HTML_BYTES).await.ok()?;
-    let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-    value.get("thumbnail_url")?.as_str().map(|s| s.to_string())
+    serde_json::from_slice(&bytes).ok()
+}
+
+/// What the site says itself goes before what its page says.
+fn add_oembed(meta: &mut LinkMeta, known: Oembed) {
+    let given = |value: Option<String>| value.filter(|s| !s.trim().is_empty());
+    meta.author = given(known.author_name).or(meta.author.take());
+    meta.title = given(known.title).or(meta.title.take());
+    if let Some(thumb) = given(known.thumbnail_url) {
+        // YouTube's own answer is the picture that is known already.
+        if !meta.image_candidates.contains(&thumb) {
+            let youtube = thumb.starts_with("https://i.ytimg.com/");
+            let at = if youtube {
+                meta.image_candidates.len()
+            } else {
+                0
+            };
+            meta.image_candidates.insert(at, thumb);
+        }
+        meta.image_url = meta.image_candidates.first().cloned();
+    }
 }
 
 fn text(doc: &Html, selector: &str) -> Option<String> {
@@ -322,6 +393,7 @@ fn parse_link_meta(final_url: &Url, html: &str) -> LinkMeta {
         image_url,
         image_candidates,
         favicon_url,
+        author: author(&doc),
     }
 }
 
@@ -334,20 +406,25 @@ async fn fetch_page(parsed: Url) -> AppResult<(Url, String)> {
 
 async fn fetch_link_meta(url: &str) -> AppResult<LinkMeta> {
     let parsed = ensure_http_scheme(url)?;
-    let known = youtube_thumbnail(&parsed);
     let page = fetch_page(parsed.clone()).await;
-    let mut meta = match page {
-        Ok((final_url, html)) => parse_link_meta(&final_url, &html),
-        // A YouTube link still gets its picture when the page itself can't be read.
-        Err(_) if known.is_some() => parse_link_meta(&parsed, ""),
-        Err(err) => return Err(err),
+    // A short address (vm.tiktok.com, pin.it) only says what it is once it was followed. One that
+    // led to a page about cookies or signing in is asked about as it was.
+    let landed = page.as_ref().ok().map(|(at, _)| at);
+    let about = landed
+        .filter(|at| oembed_endpoint(at).is_some())
+        .unwrap_or(&parsed);
+    let known = match oembed_endpoint(about) {
+        Some(endpoint) => oembed(endpoint).await,
+        None => None,
     };
-    if is_vimeo_video(&parsed) {
-        if let Some(thumb) = vimeo_thumbnail(&parsed).await {
-            meta.image_candidates.retain(|c| c != &thumb);
-            meta.image_candidates.insert(0, thumb);
-            meta.image_url = meta.image_candidates.first().cloned();
-        }
+    let mut meta = match &page {
+        Ok((at, html)) if known.is_none() || at == about => parse_link_meta(at, html),
+        // A YouTube link still gets its picture when the page itself can't be read.
+        _ if known.is_some() || youtube_id(&parsed).is_some() => parse_link_meta(about, ""),
+        _ => return Err(page.unwrap_err()),
+    };
+    if let Some(known) = known {
+        add_oembed(&mut meta, known);
     }
     Ok(meta)
 }
@@ -540,19 +617,86 @@ mod tests {
     }
 
     #[test]
-    fn recognises_vimeo_video_urls() {
-        assert!(is_vimeo_video(
-            &Url::parse("https://vimeo.com/123456789").unwrap()
-        ));
-        assert!(is_vimeo_video(
-            &Url::parse("https://www.vimeo.com/channels/staffpicks/123").unwrap()
-        ));
-        assert!(!is_vimeo_video(
-            &Url::parse("https://vimeo.com/about").unwrap()
-        ));
-        assert!(!is_vimeo_video(
-            &Url::parse("https://example.com/123").unwrap()
-        ));
+    fn knows_which_sites_say_who_made_something() {
+        let ask = |url: &str| oembed_endpoint(&Url::parse(url).unwrap()).map(|u| u.to_string());
+        for (url, start) in [
+            (
+                "https://vimeo.com/123456789",
+                "https://vimeo.com/api/oembed.json?url=https%3A%2F%2Fvimeo.com%2F123456789",
+            ),
+            (
+                "https://youtu.be/dQw4w9WgXcQ",
+                "https://www.youtube.com/oembed?format=json&url=",
+            ),
+            (
+                "https://vm.tiktok.com/ZM1/",
+                "https://www.tiktok.com/oembed?url=",
+            ),
+            (
+                "https://www.tiktok.com/@a/video/1",
+                "https://www.tiktok.com/oembed?url=",
+            ),
+            (
+                "https://x.com/a/status/1",
+                "https://publish.twitter.com/oembed?omit_script=1&url=",
+            ),
+            (
+                "https://ro.pinterest.com/pin/1/",
+                "https://www.pinterest.com/oembed.json?url=",
+            ),
+        ] {
+            let asked = ask(url).unwrap();
+            assert!(asked.starts_with(start), "{url}: {asked}");
+        }
+        for url in [
+            "https://example.com/123",
+            "https://www.youtube.com/",
+            "https://notvimeo.com/1",
+            "https://www.instagram.com/reel/abc/",
+        ] {
+            assert_eq!(ask(url), None, "{url}");
+        }
+    }
+
+    #[test]
+    fn finds_who_made_it() {
+        let base = Url::parse("https://example.com/p").unwrap();
+        let author = |html: &str| parse_link_meta(&base, html).author;
+        assert_eq!(
+            author(
+                r#"<script type="application/ld+json">{"@graph":[{"@type":"Thing"},
+                {"author":[{"@type":"Person","name":"Ada"}]}]}</script>"#
+            )
+            .as_deref(),
+            Some("Ada")
+        );
+        assert_eq!(
+            author(r#"<meta name="author" content=" Paul Rand ">"#).as_deref(),
+            Some("Paul Rand")
+        );
+        assert_eq!(
+            author(r#"<meta property="article:author" content="https://facebook.com/x">"#),
+            None
+        );
+    }
+
+    #[test]
+    fn prefers_what_the_site_says_itself() {
+        let url = Url::parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ").unwrap();
+        let mut meta = parse_link_meta(&url, "<title>Before you continue</title>");
+        add_oembed(
+            &mut meta,
+            Oembed {
+                title: Some("A talk".into()),
+                author_name: Some("The channel".into()),
+                thumbnail_url: Some("https://i.ytimg.com/vi/dQw4w9WgXcQ/other.jpg".into()),
+            },
+        );
+        assert_eq!(meta.title.as_deref(), Some("A talk"));
+        assert_eq!(meta.author.as_deref(), Some("The channel"));
+        assert_eq!(meta.image_url, youtube_thumbnail(&url));
+        add_oembed(&mut meta, Oembed::default());
+        assert_eq!(meta.author.as_deref(), Some("The channel"));
     }
 
     #[test]

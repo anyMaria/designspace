@@ -4,7 +4,7 @@ import { useUiStore } from '@/state/uiStore';
 import { en } from '@/i18n/en';
 import type { Platform } from '@/platform/types';
 import { useSettingsStore } from '@/state/settingsStore';
-import { setSnapping } from '@/state/loadSettings';
+import { setSnapping, setStackSeries } from '@/state/loadSettings';
 import { applyFontPreview } from '@/features/focus/applyFontPreview';
 
 /** Settings → Canvas (§2.14): mouse wheel mode, dot grid density, minimap on/off, reduce motion. */
@@ -21,6 +21,7 @@ export function CanvasSection({ platform }: { platform: Platform }) {
   const showNames = useUiStore((s) => s.showNamesOnHover);
   const setShowNames = useUiStore((s) => s.setShowNamesOnHover);
   const snapping = useSettingsStore((s) => s.snapping);
+  const stackSeries = useSettingsStore((s) => s.stackSeries);
   const reduceMotion = useUiStore((s) => s.reduceMotion);
   const setReduceMotion = useUiStore((s) => s.setReduceMotion);
 
@@ -85,6 +86,20 @@ export function CanvasSection({ platform }: { platform: Platform }) {
           checked={snapping}
           onChange={() => void setSnapping(platform, !snapping)}
           label={en.settings.canvas.snapping}
+        />
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <span style={{ display: 'flex', flexDirection: 'column' }}>
+          {en.settings.canvas.stackSeries}
+          <span style={{ color: 'var(--text-3)', fontSize: 'var(--text-sm)' }}>
+            {en.settings.canvas.stackSeriesHint}
+          </span>
+        </span>
+        <Toggle
+          checked={stackSeries}
+          onChange={() => void setStackSeries(platform, !stackSeries)}
+          label={en.settings.canvas.stackSeries}
         />
       </div>
 

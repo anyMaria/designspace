@@ -3,7 +3,7 @@ import { HASHTAG_RE } from './hashtags';
 interface Node {
   type?: string;
   text?: string;
-  attrs?: { level?: number; start?: number };
+  attrs?: { level?: number; start?: number; checked?: boolean; label?: string };
   marks?: { type: string }[];
   content?: Node[];
 }
@@ -17,6 +17,7 @@ function wrapHashtags(text: string): string {
 
 function inline(node: Node): string {
   if (node.type === 'hardBreak') return '\n';
+  if (node.type === 'itemLink') return node.attrs?.label ?? '';
   if (node.type !== 'text' || typeof node.text !== 'string')
     return (node.content ?? []).map(inline).join('');
   let out = wrapHashtags(node.text);
@@ -39,6 +40,10 @@ function lines(node: Node, prefix = ''): string[] {
       const start = node.attrs?.start ?? 1;
       return (node.content ?? []).flatMap((li, i) => itemLines(li, `${start + i}. `));
     }
+    case 'taskList':
+      return (node.content ?? []).flatMap((li) => itemLines(li, li.attrs?.checked ? '☑ ' : '☐ '));
+    case 'detailsSummary':
+      return [`${prefix}<b>${(node.content ?? []).map(inline).join('')}</b>`];
     case 'blockquote':
     case 'doc':
       return (node.content ?? []).flatMap((c) => lines(c, prefix));

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-jd-add"
+description = "Enables the jd_add command without any pre-configured scope."
+commands.allow = ["jd_add"]
+
+[[permission]]
+identifier = "deny-jd-add"
+description = "Denies the jd_add command without any pre-configured scope."
+commands.deny = ["jd_add"]

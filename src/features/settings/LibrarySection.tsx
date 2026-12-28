@@ -5,6 +5,7 @@ import { useToastStore } from '@/state/toastStore';
 import { useSettingsStore } from '@/state/settingsStore';
 import { setBackupExtraDestination } from '@/state/loadSettings';
 import { exportLibraryJson, exportLibraryZip } from '@/features/export/exportLibrary';
+import { startOverAfterRestore } from '@/sync/appSync';
 import { en } from '@/i18n/en';
 import { logger } from '@/lib/logger';
 
@@ -58,6 +59,7 @@ export function LibrarySection({
   async function restore(id: string): Promise<void> {
     if (!window.confirm(en.settings.library.restoreConfirm)) return;
     await platform.backups.restore(id);
+    startOverAfterRestore();
     window.location.reload();
   }
 

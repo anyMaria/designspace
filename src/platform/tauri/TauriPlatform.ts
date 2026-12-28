@@ -1,18 +1,25 @@
-import { invoke, convertFileSrc } from '@tauri-apps/api/core';
+import { Channel, invoke, convertFileSrc } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { readImage, readText, writeImage, writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { Image } from '@tauri-apps/api/image';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { en } from '@/i18n/en';
+import { TauriSync } from './tauriSync';
 import type {
   AppPaths,
   ProblemReportInfo,
   BackupInfo,
   DbRow,
   DbStatement,
+  DownloadedFile,
+  DownloadProgress,
   FileFilter,
   FolderListing,
   ImportResult,
+  JdAccount,
+  JdStatus,
   LibraryInfo,
   LinkMeta,
   Platform,
@@ -23,6 +30,7 @@ import type {
  * clipboard-image commands land with the milestones that use them (noted per method). */
 export class TauriPlatform implements Platform {
   readonly kind = 'tauri';
+  readonly sync = new TauriSync();
   private libraryInfo: LibraryInfo | null = null;
 
   db: Platform['db'] = {
@@ -92,6 +100,28 @@ export class TauriPlatform implements Platform {
   net = {
     linkMeta: (url: string) => invoke<LinkMeta>('net_link_meta', { url }),
     enabled: (): boolean => true,
+    downloadFile: (
+      job: string,
+      url: string,
+      onProgress: (p: DownloadProgress) => void,
+    ): Promise<DownloadedFile> => {
+      const channel = new Channel<DownloadProgress>();
+      channel.onmessage = onProgress;
+      return invoke<DownloadedFile>('net_download_file', { job, url, onProgress: channel });
+    },
+    jd: {
+      account: () => invoke<JdAccount | null>('jd_account'),
+      signIn: (email: string, password: string) =>
+        invoke<JdAccount>('jd_sign_in', { email, password }),
+      refresh: (choose?: string) => invoke<JdAccount>('jd_refresh', { choose: choose ?? null }),
+      signOut: () => invoke<void>('jd_sign_out'),
+      add: (job: string, url: string) => invoke<void>('jd_add', { job, url }),
+      statuses: (jobs: string[]) => invoke<Record<string, JdStatus>>('jd_statuses', { jobs }),
+      adopt: (job: string, url: string) => invoke<boolean>('jd_adopt', { job, url }),
+      start: (job: string) => invoke<void>('jd_start', { job }),
+      collect: (job: string) => invoke<DownloadedFile[]>('jd_collect', { job }),
+      forget: (job: string) => invoke<void>('jd_forget', { job }),
+    },
   };
 
   backups = {
@@ -149,6 +179,20 @@ export class TauriPlatform implements Platform {
       };
     },
     focus: (): Promise<void> => getCurrentWindow().setFocus(),
+    setKeepRunning: (on: boolean): Promise<void> =>
+      invoke('set_keep_running', {
+        on,
+        openLabel: en.sync.tray.open,
+        quitLabel: en.sync.tray.quit,
+      }),
+    setQuick: (on: boolean): Promise<void> => invoke('set_quick_window', { on }),
+    nextQuickCorner: (): Promise<void> => invoke('quick_window_next_corner'),
+    onQuickChange: (cb: (on: boolean) => void): (() => void) => {
+      const unlisten = listen<boolean>('quick-window', (e) => cb(e.payload));
+      return () => void unlisten.then((f) => f());
+    },
+    setQuickShortcut: (keys: string | null): Promise<boolean> =>
+      invoke<boolean>('set_quick_shortcut', { keys }),
   };
 
   clipboard = {
@@ -181,6 +225,7 @@ export class TauriPlatform implements Platform {
         return null;
       }
     },
+    changeCount: (): Promise<number> => invoke<number>('clipboard_count'),
     writeImage: async (bytes: Uint8Array): Promise<void> => {
       const image = await Image.fromBytes(bytes);
       await writeImage(image);

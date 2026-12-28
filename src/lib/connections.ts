@@ -1,7 +1,12 @@
 import type { Facet, Item, ManualConnection, Term } from '@/state/types';
 
 /** Connection criteria (§2.10, §4.9). */
-export type Criterion = Facet | 'color' | 'manual';
+export type Criterion = Facet | 'color' | 'manual' | 'series';
+
+/** What connects the parts of a series: its id, with its name behind it to show. */
+export const seriesValue = (series: { id: string; name: string }): string =>
+  `${series.id} ${series.name}`;
+const seriesNameOf = (value: string): string => value.slice(value.indexOf(' ') + 1);
 
 export interface ConnectionIndex {
   /** itemId -> its value set, per criterion (term ids for the four facets, color family names
@@ -24,6 +29,8 @@ export function buildConnectionIndex(
   itemTerms: Map<string, Set<string>>,
   terms: Map<string, Term>,
   manualConnections: Iterable<ManualConnection>,
+  /** Part id → the `seriesValue` of its series. */
+  seriesOfPart?: ReadonlyMap<string, string>,
 ): ConnectionIndex {
   const valuesByItem = new Map<Criterion, Map<string, Set<string>>>();
   const itemsByValue = new Map<Criterion, Map<string, Set<string>>>();
@@ -56,6 +63,8 @@ export function buildConnectionIndex(
       }
     }
     for (const family of item.colorFamilies ?? []) addValue('color', item.id, family);
+    const series = item.partId ? seriesOfPart?.get(item.partId) : undefined;
+    if (series) addValue('series', item.id, series);
   }
 
   for (const c of manualConnections) {
@@ -146,7 +155,15 @@ export function restrictToSelection(
   return candidates.filter((c) => selection.has(c.id));
 }
 
-export const CRITERION_ORDER: Criterion[] = ['type', 'vibe', 'movement', 'tag', 'color', 'manual'];
+export const CRITERION_ORDER: Criterion[] = [
+  'type',
+  'vibe',
+  'movement',
+  'tag',
+  'color',
+  'manual',
+  'series',
+];
 
 /** The line hover tooltip text (§2.10: "Shared · Vibe: Dreamy · Tags: serif, grain"). `terms`
  * resolves facet term ids back to their names; `color`'s values are already the family names
@@ -164,7 +181,12 @@ export function formatSharedTooltip(
       parts.push(labels.manual);
       continue;
     }
-    const names = criterion === 'color' ? values : values.map((id) => terms.get(id)?.name ?? id);
+    const names =
+      criterion === 'color'
+        ? values
+        : criterion === 'series'
+          ? values.map(seriesNameOf)
+          : values.map((id) => terms.get(id)?.name ?? id);
     parts.push(`${labels[criterion]}: ${names.join(', ')}`);
   }
   return parts.join(' · ');
@@ -179,7 +201,7 @@ export function formatSharedTooltip(
  * free. */
 export interface Hub {
   criterion: Criterion;
-  /** The term id (facets), color family (`color`), or connected item id (`manual`). */
+  /** The term id (facets), color family (`color`), connected item id (`manual`), or `seriesValue`. */
   value: string;
   itemIds: string[];
 }
@@ -225,6 +247,7 @@ export function formatHubLabel(
 ): string {
   if (hub.criterion === 'manual') return itemTitles.get(hub.value) ?? hub.value;
   if (hub.criterion === 'color') return hub.value;
+  if (hub.criterion === 'series') return seriesNameOf(hub.value);
   return terms.get(hub.value)?.name ?? hub.value;
 }
 
@@ -237,7 +260,7 @@ export interface ConnectionSummary {
   byInactive: Partial<Record<Criterion, number>>;
 }
 
-const SUMMARY_INACTIVE: Criterion[] = ['type', 'movement', 'color'];
+const SUMMARY_INACTIVE: Criterion[] = ['type', 'movement', 'color', 'series'];
 
 /** Patch 2 · A1: what the Connections popover tells the owner, so "nothing shows up" always has
  * an explanation and, when something is switched off, a way out. */

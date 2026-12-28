@@ -107,7 +107,7 @@ describe('createBoardFromItemsCommand', () => {
     const placementInserts = statements.slice(1);
     expect(placementInserts).toHaveLength(2);
     for (const stmt of placementInserts) {
-      expect(stmt.sql).toContain('INSERT INTO placements');
+      expect(stmt.sql).toContain('INTO placements');
       expect(stmt.params?.[0]).toBe(board.id);
     }
 

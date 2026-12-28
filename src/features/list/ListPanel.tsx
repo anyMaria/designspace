@@ -1,3 +1,4 @@
+import { isInLibrary } from '@/lib/boardScope';
 import { ListTile } from './ListTile';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -104,8 +105,9 @@ export function ListPanel({ platform, engine }: { platform: Platform; engine: En
   const { matches } = useSearchResults();
   const liveItems = useMemo(() => {
     const all = [...items.values()].filter((i) => !i.deletedAt);
-    const scoped =
-      isBoard && listSource === 'space' ? all.filter((i) => placements.has(i.id)) : all;
+    const scoped = all.filter((i) =>
+      isBoard && listSource === 'space' ? placements.has(i.id) : isInLibrary(i),
+    );
     return matches ? scoped.filter((i) => matches.has(i.id)) : scoped;
   }, [items, matches, isBoard, listSource, placements]);
   // §2.14: "Nothing matches. Try fewer filters." only while an active search filter zeroed the

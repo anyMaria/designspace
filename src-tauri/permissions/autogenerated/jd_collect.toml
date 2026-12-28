@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-jd-collect"
+description = "Enables the jd_collect command without any pre-configured scope."
+commands.allow = ["jd_collect"]
+
+[[permission]]
+identifier = "deny-jd-collect"
+description = "Denies the jd_collect command without any pre-configured scope."
+commands.deny = ["jd_collect"]

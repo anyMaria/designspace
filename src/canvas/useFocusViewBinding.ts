@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { Engine } from './Engine';
 import { useFocusStore } from '@/state/focusStore';
 import { useLibraryStore } from '@/state/libraryStore';
+import { openStack } from '@/features/series/openSeries';
 import { useUiStore } from '@/state/uiStore';
 import { openEditPalette } from '@/features/colorStudio/openStudio';
 
@@ -13,6 +14,7 @@ export function useFocusViewBinding(engine: Engine | null): void {
     if (!engine) return;
     return engine.on('dblclick', (id) => {
       if (!id) return;
+      if (openStack(id)) return;
       const item = useLibraryStore.getState().items.get(id);
       // A type collection has no Focus view: double-click opens its Details (Patch 2 · F5).
       if (item?.kind === 'font' && item.fontCollection) {

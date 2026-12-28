@@ -4,6 +4,9 @@ import { ImageOff, Star } from 'lucide-react';
 import type { Platform } from '@/platform/types';
 import type { Item } from '@/state/types';
 import { noteColors, noteStyles, type NoteColor } from '@/design/tokens';
+import { pageName } from '@/features/notebook/pageName';
+import { isPage } from '@/lib/pages';
+import { linkState } from '@/lib/stillLink';
 import { swatchColorsOf } from '@/lib/palette';
 import { sourceDomain } from '@/lib/search';
 import { Thumb } from '@/design/components';
@@ -14,10 +17,31 @@ const css = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
 /** What a List (or Trash) tile shows for each kind of item (Patch 2 · C7) — never an `<img>`
  * without a `src`. Fills its parent, which sets the size and the shape. */
-export function ListTile({ platform, item }: { platform: Platform; item: Item }) {
+export function ListTile({
+  platform,
+  item,
+  thumb = 128,
+}: {
+  platform: Platform;
+  item: Item;
+  /** Which preview: tiles on a phone are large for a 128-pixel one. */
+  thumb?: 128 | 512;
+}) {
+  const link = linkState(item);
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
-      <TileBody platform={platform} item={item} />
+      <TileBody platform={platform} item={item} thumb={thumb} />
+      {link && (
+        <span className="ds-still-link">
+          <span>
+            {link === 'link'
+              ? en.downloads.isLink
+              : platform.kind === 'web'
+                ? en.downloads.waiting
+                : en.downloads.converting}
+          </span>
+        </span>
+      )}
       <span
         data-testid="kind-badge"
         title={kindLabelOf(item)}
@@ -61,7 +85,7 @@ export function ListTile({ platform, item }: { platform: Platform; item: Item })
   );
 }
 
-function TileBody({ platform, item }: { platform: Platform; item: Item }) {
+function TileBody({ platform, item, thumb }: { platform: Platform; item: Item; thumb: 128 | 512 }) {
   const fill = { width: '100%', height: '100%' } as const;
 
   if (item.kind === 'swatch') {
@@ -86,6 +110,16 @@ function TileBody({ platform, item }: { platform: Platform; item: Item }) {
       </div>
     );
   }
+
+  if (isPage(item))
+    return (
+      <div className="ds-tile-page">
+        <strong>
+          {item.icon} {pageName(item)}
+        </strong>
+        <span>{item.bodyText}</span>
+      </div>
+    );
 
   if (item.kind === 'note') {
     const name = (item.color as NoteColor | null) ?? 'cream';
@@ -202,7 +236,7 @@ function TileBody({ platform, item }: { platform: Platform; item: Item }) {
     <Thumb
       platform={platform}
       item={item}
-      size={128}
+      size={thumb}
       fit={isFont ? 'contain' : 'cover'}
       enabled={hasThumb}
     />

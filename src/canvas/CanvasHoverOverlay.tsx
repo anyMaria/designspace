@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Engine } from './Engine';
 import { useCameraState } from './useCameraState';
 import { hoverNameFor } from './hoverName';
@@ -9,6 +9,7 @@ import { useConnectionsUiStore } from '@/state/connectionsUiStore';
 import { useConnectionIndex } from '@/features/connections/useConnectionIndex';
 import { scoreCandidates } from '@/lib/connections';
 import { en } from '@/i18n/en';
+import { useKeepOnScreen } from '@/design/components';
 import { KindIcon } from '@/lib/kindIcon';
 
 const CRITERION_KEY = {
@@ -18,6 +19,7 @@ const CRITERION_KEY = {
   tag: 'criterionTag',
   color: 'criterionColor',
   manual: 'criterionManual',
+  series: 'criterionSeries',
 } as const;
 
 const GAP_PX = 8;
@@ -38,6 +40,9 @@ export function CanvasHoverOverlay({ engine }: { engine: Engine | null }) {
   // The pill is visible only for the card and camera it was timed for: any change of either hides
   // it at once, and the timer below shows it again if the pointer is still resting there.
   const [shown, setShown] = useState<{ id: string; camera: unknown } | null>(null);
+
+  const pill = useRef<HTMLDivElement>(null);
+  useKeepOnScreen(pill);
 
   useEffect(() => {
     if (!engine) return;
@@ -83,8 +88,10 @@ export function CanvasHoverOverlay({ engine }: { engine: Engine | null }) {
   const below = rect.y + rect.h + GAP_PX + PILL_HEIGHT_PX <= window.innerHeight;
   return (
     <div
+      ref={pill}
       style={{
         position: 'absolute',
+        width: 'max-content',
         left: rect.x + rect.w / 2,
         top: below ? rect.y + rect.h + GAP_PX : rect.y - GAP_PX,
         transform: below ? 'translateX(-50%)' : 'translate(-50%, -100%)',

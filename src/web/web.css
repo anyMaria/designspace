@@ -1,0 +1,116 @@
+/* The web app's own screens: pairing, loading, and what a touch screen needs everywhere. */
+
+html,
+body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#root {
+  position: fixed;
+  inset: 0;
+  height: auto;
+}
+canvas {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+@media (pointer: coarse) {
+  :root {
+    --hit-target-min: 40px;
+  }
+  /* Safari zooms into any field with smaller letters than this. */
+  input,
+  textarea,
+  [contenteditable] {
+    font-size: 16px !important;
+  }
+  /* Titles that are fields are larger anyway. */
+  .ds-page__title {
+    font-size: 32px !important;
+  }
+  .ds-place__name {
+    font-size: var(--text-xl) !important;
+  }
+  .ds-chip {
+    height: 34px;
+  }
+}
+
+/* An iPad held upright: the panel takes a third, so the dock moves beside it. */
+@media (max-width: 960px) {
+  .ds-dock-place--beside {
+    left: calc((100% - 320px - var(--space-4)) / 2);
+  }
+  .ds-dock-place--beside .ds-ink-bar {
+    max-width: calc(100vw - 380px);
+  }
+  .ds-minimap-place {
+    display: none;
+  }
+}
+
+.ds-web-center {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  text-align: center;
+}
+.ds-web-center h1 {
+  margin: 0;
+  font-size: var(--text-2xl);
+}
+.ds-web-center p {
+  margin: 0;
+  max-width: 34ch;
+  color: var(--text-2);
+}
+.ds-web-center .ds-web-error {
+  color: var(--danger);
+}
+.ds-web-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: min(100%, 320px);
+  text-align: left;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.ds-web-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-input);
+  background: var(--surface-1);
+  color: var(--text-1);
+  outline: none;
+}
+.ds-web-input:focus {
+  border-color: var(--accent);
+}
+.ds-web-input--code {
+  font-size: var(--text-xl) !important;
+  letter-spacing: 0.12em;
+  text-align: center;
+}
+.ds-web-spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid var(--surface-3);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: ds-web-spin 900ms linear infinite;
+}
+@keyframes ds-web-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

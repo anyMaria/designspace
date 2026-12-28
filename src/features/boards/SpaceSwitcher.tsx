@@ -5,6 +5,7 @@ import type { Platform } from '@/platform/types';
 import { useBoardStore } from '@/state/boardStore';
 import { useBoardUiStore } from '@/state/boardUiStore';
 import { useLibraryStore } from '@/state/libraryStore';
+import { useQuickAddStore } from '@/state/quickAddStore';
 import { useTrashUiStore } from '@/state/trashUiStore';
 import { useHistoryStore } from '@/commands/history';
 import { createCreateBoardCommand } from '@/commands/boardCommands';
@@ -63,10 +64,12 @@ function SwitcherPanel({
   platform,
   libraryBoardId,
   anchor,
+  placesOnly,
 }: {
   platform: Platform;
   libraryBoardId: string;
   anchor: DOMRect;
+  placesOnly: boolean;
 }) {
   const boards = useBoardStore((s) => s.boards);
   const currentBoardId = useBoardStore((s) => s.currentBoardId);
@@ -122,7 +125,7 @@ function SwitcherPanel({
       },
     },
     { kind: 'header', id: 'boards-header', label: en.spaceSwitcher.boards },
-    ...liveBoards.slice(0, RECENT_BOARDS_LIMIT).map((b): MenuEntry => ({
+    ...liveBoards.slice(0, placesOnly ? undefined : RECENT_BOARDS_LIMIT).map((b): MenuEntry => ({
       id: b.id,
       label: b.name,
       icon: <BoardCover platform={platform} ids={summaries.get(b.id)?.coverIds ?? []} />,
@@ -184,6 +187,8 @@ function SwitcherPanel({
         </button>
       ),
     },
+  ];
+  const elsewhere: MenuEntry[] = [
     {
       id: 'all-boards',
       label: en.spaceSwitcher.allBoards,
@@ -211,12 +216,18 @@ function SwitcherPanel({
         style={{
           position: 'fixed',
           top: anchor.bottom + 8,
-          left: anchor.left,
+          left: Math.max(8, Math.min(anchor.left, window.innerWidth - MENU_WIDTH - 8)),
           width: MENU_WIDTH,
+          maxWidth: 'calc(100vw - 16px)',
+          maxHeight: `calc(100vh - ${anchor.bottom + 16}px)`,
+          overflowY: 'auto',
           zIndex: 7,
         }}
       >
-        <Menu aria-label={en.spaceSwitcher.switchSpace} items={entries} />
+        <Menu
+          aria-label={en.spaceSwitcher.switchSpace}
+          items={placesOnly ? entries : [...entries, ...elsewhere]}
+        />
       </div>
     </>,
     document.body,
@@ -227,14 +238,19 @@ function SwitcherPanel({
 export function SpaceSwitcher({
   platform,
   libraryBoardId,
+  placesOnly = false,
 }: {
   platform: Platform;
   libraryBoardId: string;
+  /** Quick add only asks where things go: every board, and no gallery or Trash. */
+  placesOnly?: boolean;
 }) {
   const switcherOpen = useBoardUiStore((s) => s.switcherOpen);
   const boards = useBoardStore((s) => s.boards);
   const currentBoardId = useBoardStore((s) => s.currentBoardId);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  // Quick add covers the app, which has a switcher of its own: only one of them may answer.
+  const quickAdd = useQuickAddStore((s) => s.open);
 
   const currentName = useMemo(() => {
     const current = currentBoardId ? boards.get(currentBoardId) : null;
@@ -266,8 +282,13 @@ export function SpaceSwitcher({
         <span className="font-display">{currentName}</span>
         <ChevronDown size={16} strokeWidth={1.75} />
       </button>
-      {switcherOpen && anchor && (
-        <SwitcherPanel platform={platform} libraryBoardId={libraryBoardId} anchor={anchor} />
+      {switcherOpen && anchor && placesOnly === quickAdd && (
+        <SwitcherPanel
+          platform={platform}
+          libraryBoardId={libraryBoardId}
+          anchor={anchor}
+          placesOnly={placesOnly}
+        />
       )}
     </span>
   );

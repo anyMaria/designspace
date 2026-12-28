@@ -28,6 +28,7 @@ import {
   VIDEO_EXTENSIONS,
 } from '@/lib/fileKinds';
 import { isTypingTarget } from '@/lib/isTypingTarget';
+import { isBlockingOverlayOpen } from '@/app/overlayGate';
 import { useEscape } from '@/app/useEscape';
 
 // Windows pre-selects the first filter, so "All supported files" must come first.
@@ -162,6 +163,7 @@ export function AddMenu({ platform, engine }: AddMenuProps) {
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      if (isBlockingOverlayOpen()) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
         e.preventDefault();
         void handleFiles();
@@ -209,7 +211,16 @@ export function AddMenu({ platform, engine }: AddMenuProps) {
                 aria-label={en.dock.add}
                 items={[
                   { id: 'files', label: en.addMenu.files, onSelect: () => void handleFiles() },
-                  { id: 'folder', label: en.addMenu.folder, onSelect: () => void handleFolder() },
+                  // An iPad can choose many files, but not a folder.
+                  ...(platform.kind === 'web'
+                    ? []
+                    : [
+                        {
+                          id: 'folder',
+                          label: en.addMenu.folder,
+                          onSelect: () => void handleFolder(),
+                        },
+                      ]),
                   { id: 'paste', label: en.addMenu.paste, onSelect: () => void handlePaste() },
                   { id: 'link', label: en.addMenu.link, onSelect: handleAddLink },
                   { id: 'note', label: en.addMenu.note, onSelect: handleAddNote },

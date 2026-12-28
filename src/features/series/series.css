@@ -1,0 +1,333 @@
+/* A full-window place (series, notebook), the same on every device. */
+.ds-place {
+  position: fixed;
+  inset: 0;
+  z-index: 8; /* over the map and its panels, under Focus view */
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background: var(--canvas);
+}
+.ds-place__fill {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ds-place__fill[data-over] {
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+.ds-place__bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+.ds-place__bar h1 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-xl);
+}
+.ds-place__name {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-1);
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+.ds-place__name:hover,
+.ds-place__name:focus {
+  background: var(--surface-1);
+}
+.ds-place__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2) max(var(--space-4), calc((100% - 960px) / 2))
+    calc(var(--space-7) + env(safe-area-inset-bottom));
+}
+.ds-place__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ds-place__row > .ds-field {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.ds-place__muted {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+.ds-place__empty {
+  max-width: 420px;
+  margin: 15vh auto;
+  text-align: center;
+  color: var(--text-2);
+}
+.ds-place__removed {
+  margin-top: var(--space-6);
+  color: var(--text-2);
+}
+
+.ds-series-home > section {
+  margin-bottom: var(--space-6);
+}
+.ds-series-home h2 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-lg);
+}
+#ds-all-series {
+  margin-bottom: var(--space-3);
+}
+.ds-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  align-items: start;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ds-template {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--surface-1);
+}
+.ds-template > .ds-place__row {
+  width: 100%;
+}
+.ds-template__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: 32px;
+}
+.ds-template__head > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.ds-series-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-4);
+}
+.ds-series-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ds-series-card__cover {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  aspect-ratio: 1;
+  margin-bottom: var(--space-1);
+  overflow: hidden;
+  place-items: center;
+  border-radius: var(--radius-input);
+  background: var(--surface-1);
+  color: var(--text-3);
+  /* the other parts behind it, as on the map */
+  box-shadow:
+    4px 4px 0 -1px var(--canvas),
+    5px 5px 0 var(--surface-3);
+}
+.ds-series-card__cover--0,
+.ds-series-card__cover--1 {
+  grid-template-columns: 1fr;
+}
+.ds-series-card__cover--3 > :first-child {
+  grid-column: span 2;
+}
+
+.ds-series-new,
+.ds-series-shared {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+  padding: var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--surface-1);
+}
+.ds-series-shared {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  align-items: start;
+}
+.ds-series-shared > *,
+.ds-part__fields > label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ds-parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ds-part {
+  padding: var(--space-3);
+  border-radius: var(--radius-panel);
+  background: var(--surface-1);
+}
+.ds-part__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ds-part__head > .ds-field {
+  flex: 1 1 160px;
+  width: auto;
+  min-width: 0;
+}
+.ds-part__label {
+  white-space: nowrap;
+}
+.ds-part__tools {
+  display: flex;
+  margin-left: auto;
+}
+.ds-part__done {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid var(--text-3);
+  border-radius: 50%;
+  background: none;
+  color: var(--on-accent);
+  cursor: pointer;
+}
+.ds-part__done[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.ds-part__body {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+.ds-part__body:not(:has(.ds-part__items)) {
+  grid-template-columns: 1fr;
+}
+.ds-part__items {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: var(--space-2);
+}
+.ds-part__item {
+  flex: 1 1 90px;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.ds-part__items > .ds-source {
+  flex-basis: 100%;
+}
+.ds-part__item:only-of-type {
+  flex-basis: 100%;
+}
+.ds-linked > .ds-part__fields {
+  margin-top: var(--space-2);
+}
+.ds-part__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ds-part__fields textarea,
+.ds-field {
+  field-sizing: content;
+}
+.ds-series-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-5);
+  border: 2px dashed var(--scrollbar-thumb-hover);
+  border-radius: var(--radius-panel);
+  text-align: center;
+}
+.ds-series-add .ds-place__row {
+  justify-content: center;
+}
+@media (max-width: 640px) {
+  .ds-part__body {
+    grid-template-columns: 96px 1fr;
+  }
+  .ds-part__items > .ds-place__muted {
+    display: none;
+  }
+}
+
+/* In the details of an item: the parts beside it. */
+.ds-same-series {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ds-same-series button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.ds-same-series__thumb {
+  display: block;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.ds-same-series [aria-current] .ds-same-series__thumb {
+  border-color: var(--accent);
+}

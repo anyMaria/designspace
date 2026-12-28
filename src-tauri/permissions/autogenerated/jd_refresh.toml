@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-jd-refresh"
+description = "Enables the jd_refresh command without any pre-configured scope."
+commands.allow = ["jd_refresh"]
+
+[[permission]]
+identifier = "deny-jd-refresh"
+description = "Denies the jd_refresh command without any pre-configured scope."
+commands.deny = ["jd_refresh"]

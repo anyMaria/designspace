@@ -23,6 +23,8 @@
     "vite.config.ts",
     "playwright.config.ts",
     "vitest.config.ts",
+    "vite.web.config.ts",
+    "vite.sw.config.ts",
     "eslint.config.js",
     "scripts"
   ]

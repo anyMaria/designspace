@@ -57,3 +57,42 @@ test('importing a video shows a thumbnail once ingest finishes, and Focus view p
 
   expect(errors, errors.join('\n')).toEqual([]);
 });
+
+test('the thumbnail of a video is a moment the owner chooses, or a picture', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type=file]').first().setInputFiles('tests/e2e/fixtures/sample.webm');
+  await expect(page.getByText('Added 1 item')).toBeVisible();
+  await page.getByRole('tab', { name: 'List' }).click();
+  const picture = page.locator('button.ds-list-tile img').first();
+  await expect(picture).toBeVisible({ timeout: 15_000 });
+  await page.locator('button.ds-list-tile').click();
+  await page.getByRole('button', { name: 'Change thumbnail…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Choose the thumbnail' });
+  const moments = dialog.getByRole('button', { name: /^Moment at/ });
+  await expect(moments).toHaveCount(8);
+  await moments.nth(6).click();
+  await dialog.getByRole('button', { name: 'Use this moment' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Thumbnail changed')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Change thumbnail…' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await dialog.getByRole('button', { name: 'Choose a picture…' }).click();
+  await (await chooser).setFiles('tests/e2e/fixtures/wide-circle.png');
+  await expect(dialog).toBeHidden();
+  // The yellow circle in the middle: the picture itself.
+  const now = page.locator('.ds-thumbnail-field__now img');
+  await expect
+    .poll(() =>
+      now.evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 9;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(img, 0, 0, 9, 9);
+        const [r, g, b] = ctx.getImageData(4, 4, 1, 1).data;
+        return r > 200 && g > 140 && b < 110;
+      }),
+    )
+    .toBe(true);
+});

@@ -11,6 +11,7 @@ import {
   type Criterion,
 } from '@/lib/connections';
 import { itemColorOf } from '@/lib/itemColor';
+import { useSeriesOfParts } from '@/features/series/useSeries';
 import { thumbUrl } from '@/lib/thumbs';
 import { isMediaItem } from '@/lib/itemKinds';
 import { prefersReducedMotion } from '@/lib/motion';
@@ -24,7 +25,7 @@ import {
 import { GraphController, type LivePositions } from './graphSim';
 
 // Criteria drawn as hubs: "manual" is drawn as direct lines.
-const HUB_CRITERIA: Criterion[] = ['type', 'vibe', 'movement', 'tag', 'color'];
+const HUB_CRITERIA: Criterion[] = ['type', 'vibe', 'movement', 'tag', 'color', 'series'];
 
 export interface OverviewData {
   model: OverviewModel;
@@ -56,6 +57,8 @@ export function useOverviewData(platform: Platform): OverviewData {
   const connections = useManualConnectionsStore((s) => s.connections);
   const activeCriteria = useConnectionsUiStore((s) => s.activeCriteria);
 
+  const seriesOfPart = useSeriesOfParts();
+
   const [controller] = useState(() => new GraphController());
   const snap = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const { hubs, ready, failed, simId } = snap;
@@ -85,6 +88,7 @@ export function useOverviewData(platform: Platform): OverviewData {
       itemTerms,
       terms,
       manualConnections: [...connections.values()],
+      seriesOfPart,
       spacing: spacingRef.current,
       reduceMotion: prefersReducedMotion(),
     });
@@ -139,7 +143,13 @@ export function useOverviewData(platform: Platform): OverviewData {
         label: h.label,
       }));
     } else {
-      const index = buildConnectionIndex(items.values(), itemTerms, terms, connections.values());
+      const index = buildConnectionIndex(
+        items.values(),
+        itemTerms,
+        terms,
+        connections.values(),
+        seriesOfPart,
+      );
       const result = computeHubs(
         visibleIds,
         activeCriteria.filter((c) => HUB_CRITERIA.includes(c)),
@@ -168,6 +178,7 @@ export function useOverviewData(platform: Platform): OverviewData {
     connections,
     activeCriteria,
     platform,
+    seriesOfPart,
   ]);
 
   const status: OverviewData['status'] = !clustersActive

@@ -3,6 +3,7 @@ import type { Item } from '@/state/types';
 import { Button } from '@/design/components';
 import { useHistoryStore } from '@/commands/history';
 import { createSetItemFieldCommand } from '@/commands/itemCommands';
+import { MentionedIn } from '@/features/notebook/PageChips';
 import { useNoteEditStore } from '@/state/noteEditStore';
 import { noteColorNames, noteColors, type NoteColor } from '@/design/tokens';
 import { extractHashtags } from '@/lib/hashtags';
@@ -51,6 +52,8 @@ export function NoteDetails({ platform, item }: { platform: Platform; item: Item
       <Button variant="secondary" onClick={() => useNoteEditStore.getState().open(item.id)}>
         {en.notes.edit}
       </Button>
+
+      <MentionedIn id={item.id} />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
         <span style={{ color: 'var(--text-2)', fontSize: 'var(--text-sm)' }}>

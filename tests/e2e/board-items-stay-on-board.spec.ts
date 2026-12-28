@@ -1,9 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { newBoard } from './helpers/boards';
 
-test('dropping a file while a board is open adds it there and also onto the Library map', async ({
-  page,
-}) => {
+test('a file dropped on a board stays there until it is added to the Library', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (msg) => {
@@ -53,13 +51,32 @@ test('dropping a file while a board is open adds it there and also onto the Libr
   await page.waitForTimeout(200);
   await expect(page.locator('button.ds-list-tile')).toHaveCount(1);
 
-  // Back on the Library map, the count grew by one too — the item landed there as well.
-  const switcher = page.getByRole('button', { name: 'Switch space' });
-  await switcher.click();
-  await page.getByRole('menuitem', { name: 'Library' }).click();
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Control+a');
-  await expect(page.getByText(`${libraryBefore + 1} items`, { exact: true })).toBeVisible();
+  // The Library doesn't have it: not on the map, not in the list.
+  const goTo = async (name: string) => {
+    await page.getByRole('button', { name: 'Switch space' }).click();
+    await page.getByRole('menuitem', { name }).first().click();
+    await page.waitForTimeout(300);
+  };
+  const expectInLibrary = async (count: number) => {
+    await page.keyboard.press('Control+a');
+    await expect(page.getByText(`${count} items`, { exact: true })).toBeVisible();
+  };
+  await goTo('Library');
+  await expectInLibrary(libraryBefore);
+
+  // "Add to Library" on the board brings it in.
+  await goTo('Untitled');
+  await page.getByRole('tab', { name: 'List' }).click();
+  await page.locator('button.ds-list-tile').click();
+  await page.waitForTimeout(800);
+  const canvas = await page.locator('canvas').first().boundingBox();
+  await page.mouse.click(canvas!.x + canvas!.width / 2, canvas!.y + canvas!.height / 2, {
+    button: 'right',
+  });
+  await page.getByRole('menuitem', { name: 'Add to Library' }).click();
+  await expect(page.getByText('Added to your Library')).toBeVisible();
+  await goTo('Library');
+  await expectInLibrary(libraryBefore + 1);
 
   expect(errors, errors.join('\n')).toEqual([]);
 });

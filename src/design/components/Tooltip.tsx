@@ -1,17 +1,30 @@
-import { useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { Kbd } from './Kbd';
+import { useKeepOnScreen } from './keepOnScreen';
 
 export interface TooltipProps {
   label: string;
   children: ReactNode;
   delayMs?: number;
-  /** Above (default) or below the child; use `bottom` for controls at the top of the window. */
+  /** Above (default) or below the child. It goes to the other side when there is no room. */
   placement?: 'top' | 'bottom';
   /** Shown as a key cap after the label, e.g. `Ctrl+K`. */
   shortcut?: string;
 }
 
-/** Wraps a single focusable child and shows a small label after a hover/focus delay (500ms). */
+/** Room for one line and its distance from the child. */
+const ROOM_PX = 40;
+
+/** Wraps a single focusable child and shows a small label after a hover/focus delay (500ms). The
+ * label is on top of everything, so no panel or screen edge cuts it off. */
 export function Tooltip({
   label,
   children,
@@ -19,41 +32,74 @@ export function Tooltip({
   placement = 'top',
   shortcut,
 }: TooltipProps) {
-  const [visible, setVisible] = useState(false);
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const child = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   function show() {
-    timer.current = setTimeout(() => setVisible(true), delayMs);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(
+      () => setAnchor(child.current?.getBoundingClientRect() ?? null),
+      delayMs,
+    );
   }
   function hide() {
     clearTimeout(timer.current);
-    setVisible(false);
+    setAnchor(null);
   }
 
   return (
     <span
+      ref={child}
       style={{ position: 'relative', display: 'inline-flex' }}
-      onMouseEnter={show}
-      onMouseLeave={hide}
-      onFocus={show}
+      // A finger doesn't hover: its label would stay after the tap.
+      onPointerEnter={(e: PointerEvent) => e.pointerType !== 'touch' && show()}
+      onPointerLeave={hide}
+      onPointerDown={hide}
+      onFocus={(e: FocusEvent) => e.target.matches(':focus-visible') && show()}
       onBlur={hide}
     >
       {children}
-      {visible && (
-        <span
-          role="tooltip"
-          className="ds-tooltip"
-          style={{
-            position: 'absolute',
-            ...(placement === 'top' ? { bottom: 'calc(100% + 6px)' } : { top: 'calc(100% + 6px)' }),
-            left: '50%',
-            transform: 'translateX(-50%)',
-          }}
-        >
-          {label}
-          {shortcut && <Kbd>{shortcut}</Kbd>}
-        </span>
-      )}
+      {anchor &&
+        createPortal(
+          <Label anchor={anchor} placement={placement}>
+            {label}
+            {shortcut && <Kbd>{shortcut}</Kbd>}
+          </Label>,
+          document.body,
+        )}
+    </span>
+  );
+}
+
+function Label({
+  anchor,
+  placement,
+  children,
+}: {
+  anchor: DOMRect;
+  placement: 'top' | 'bottom';
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useKeepOnScreen(ref);
+  const above = placement === 'top' ? anchor.top >= ROOM_PX : false;
+  const fits = window.innerHeight - anchor.bottom >= ROOM_PX;
+  const isAbove = above || (placement === 'bottom' && !fits);
+  return (
+    <span
+      ref={ref}
+      role="tooltip"
+      className="ds-tooltip"
+      style={{
+        left: anchor.left + anchor.width / 2,
+        top: isAbove ? anchor.top - 6 : anchor.bottom + 6,
+        transform: isAbove ? 'translate(-50%, -100%)' : 'translateX(-50%)',
+      }}
+    >
+      {children}
     </span>
   );
 }

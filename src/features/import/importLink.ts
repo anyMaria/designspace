@@ -13,11 +13,14 @@ import {
   type DropPoint,
   type PlacementTarget,
 } from './importItems';
+import { creatorOf } from '@/lib/creator';
+import { cleanLink, isGate } from '@/lib/linkKinds';
 import { looksLikeImageUrl } from '@/lib/urlDetect';
+import { getFilesOfNewLink } from '@/features/downloads/getFiles';
 import { candidatesOf, importFirstImage } from './linkCover';
 
 /** Link import (§2.3, §2.4): paste/drop a URL, or the Add menu's "Link…" field. Mirrors
- * `importItems.ts`'s placement/undo/"also lands on the Library map" machinery (reused via the
+ * `importItems.ts`'s placement and undo machinery (reused via the
  * exports above) but the row shape and ingest are different — a link has no local original file
  * (`filePath` stays null), and its metadata/cover come from Rust's `net_link_meta`/
  * `net_download_image` rather than a Worker parsing bytes already on disk. */
@@ -34,17 +37,17 @@ async function createLinkRow(
   platform: Platform,
   primary: PlacementTarget,
   url: string,
-  extra?: PlacementTarget,
 ): Promise<string> {
   const id = newId();
   const now = new Date().toISOString();
   const title = safeHostname(url);
+  const originBoardId = primary.boardOnly ? primary.boardId : null;
 
   const statements: DbStatement[] = [
     {
-      sql: `INSERT INTO items (id, kind, title, url, status, derived_v, created_at, updated_at)
-        VALUES (?, 'link', ?, ?, 'pending', 0, ?, ?)`,
-      params: [id, title, url, now, now],
+      sql: `INSERT INTO items (id, kind, title, url, status, derived_v, created_at, updated_at, origin_board_id)
+        VALUES (?, 'link', ?, ?, 'pending', 0, ?, ?, ?)`,
+      params: [id, title, url, now, now, originBoardId],
     },
     {
       sql: `INSERT INTO placements (board_id, item_id, x, y, w, h, z, added_at)
@@ -61,22 +64,6 @@ async function createLinkRow(
       ],
     },
   ];
-  if (extra) {
-    statements.push({
-      sql: `INSERT INTO placements (board_id, item_id, x, y, w, h, z, added_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      params: [
-        extra.boardId,
-        id,
-        extra.rect.x,
-        extra.rect.y,
-        extra.rect.w,
-        extra.rect.h,
-        extra.z,
-        now,
-      ],
-    });
-  }
   await platform.db.batch(statements);
 
   const item: Item = {
@@ -104,6 +91,7 @@ async function createLinkRow(
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
+    originBoardId,
     url,
     coverPath: null,
     linkMeta: null,
@@ -125,6 +113,15 @@ async function createLinkRow(
   useLibraryStore.getState().upsertItem(item);
   useLibraryStore.getState().upsertPlacement(placement);
   return id;
+}
+
+/** Who made it, unless the owner wrote a name there. */
+async function setCreator(platform: Platform, id: string, artist: string | null): Promise<void> {
+  const item = useLibraryStore.getState().items.get(id);
+  if (!item || item.artist || !artist) return;
+  await platform.db.execute('UPDATE items SET artist = ? WHERE id = ?', [artist, id]);
+  const now = useLibraryStore.getState().items.get(id) ?? item;
+  useLibraryStore.getState().upsertItem({ ...now, artist });
 }
 
 async function markLinkReady(platform: Platform, id: string): Promise<void> {
@@ -154,22 +151,42 @@ export async function enrichLink(platform: Platform, id: string, url: string): P
   const now = () => new Date().toISOString();
   try {
     const fetched = await platform.net.linkMeta(url);
-    const title = fetched.title || fetched.siteName || safeHostname(fetched.finalUrl);
+    // Instagram and others send visitors without an account to a sign-in page. That is not the
+    // post: keep the link as it was added.
+    if (isGate(new URL(url), new URL(fetched.finalUrl))) {
+      await setCreator(platform, id, creatorOf(url, null));
+      await markFetchFailed(platform, id);
+      return;
+    }
+    const before = useLibraryStore.getState().items.get(id);
+    // A link that came with a name (from Claude) keeps it.
+    const named = !before?.linkMeta && before?.title && before.title !== safeHostname(url);
+    const title = named
+      ? before.title
+      : fetched.title || fetched.siteName || safeHostname(fetched.finalUrl);
 
-    const existingCover = useLibraryStore.getState().items.get(id)?.coverPath ?? null;
+    const existingCover = before?.coverPath ?? null;
     const cover = await importFirstImage(candidatesOf(fetched), (u) => platform.media.importUrl(u));
-    const meta = { ...fetched, fetcherV: LINK_FETCHER_V, noPicture: !cover && !existingCover };
+    const address = cleanLink(new URL(fetched.finalUrl)).toString();
+    const { files, filesProblem, filesAnySize } = before?.linkMeta ?? {};
+    const meta = {
+      ...fetched,
+      ...(files && { files, filesProblem, filesAnySize }),
+      fetcherV: LINK_FETCHER_V,
+      noPicture: !cover && !existingCover,
+    };
 
     await platform.db.execute(
       'UPDATE items SET title = ?, url = ?, link_meta = ?, updated_at = ? WHERE id = ?',
-      [title, fetched.finalUrl, JSON.stringify(meta), now(), id],
+      [title, address, JSON.stringify(meta), now(), id],
     );
     const current = useLibraryStore.getState().items.get(id);
     if (current) {
       useLibraryStore
         .getState()
-        .upsertItem({ ...current, title, url: fetched.finalUrl, linkMeta: meta, updatedAt: now() });
+        .upsertItem({ ...current, title, url: address, linkMeta: meta, updatedAt: now() });
     }
+    await setCreator(platform, id, creatorOf(url, fetched));
 
     if (!cover) {
       await markLinkReady(platform, id);
@@ -190,6 +207,7 @@ export async function enrichLink(platform: Platform, id: string, url: string): P
     getIngestQueue(platform).enqueue([{ itemId: id, relPath: cover.relPath, mime: cover.mime }]);
   } catch (err) {
     logger.warn(`Link metadata fetch failed for ${id}`, err);
+    await setCreator(platform, id, creatorOf(url, null));
     await markFetchFailed(platform, id);
   }
 }
@@ -235,24 +253,18 @@ async function tryImportAsImage(
   platform: Platform,
   url: URL,
   primary: PlacementTarget,
-  extra?: PlacementTarget,
 ): Promise<string | null> {
   if (!looksLikeImageUrl(url)) return null;
   try {
     const result = await platform.media.importUrl(url.toString());
-    const id = await createRow(
-      platform,
-      primary,
-      {
-        kind: 'image',
-        relPath: result.relPath,
-        fileName: fileNameFromUrl(url),
-        hash: result.hash,
-        size: result.size,
-        mime: result.mime,
-      },
-      extra,
-    );
+    const id = await createRow(platform, primary, {
+      kind: 'image',
+      relPath: result.relPath,
+      fileName: fileNameFromUrl(url),
+      hash: result.hash,
+      size: result.size,
+      mime: result.mime,
+    });
     const item = useLibraryStore.getState().items.get(id);
     if (item) useLibraryStore.getState().upsertItem({ ...item, sourceUrl: url.toString() });
     await platform.db.execute('UPDATE items SET source_url = ? WHERE id = ?', [url.toString(), id]);
@@ -262,11 +274,65 @@ async function tryImportAsImage(
   }
 }
 
-/** Creates a Link item at `dropPoint` (§2.3's Add menu "Link…", paste, and drag-and-drop entry
- * points all funnel through here) — or, when the URL itself answers with an image, an Image item
- * instead (§2.3's "Image URLs" rule). Unless Offline mode is on, kicks off metadata/cover fetch in
- * the background for the Link case — the item appears immediately as a plain domain card and
+/** Reads the page of a link that was just added, then gets its video or pictures if there is a way
+ * to. Links the owner added long ago only go through `enrichLink`. */
+export async function enrichNewLink(platform: Platform, id: string, url: string): Promise<void> {
+  await enrichLink(platform, id, url);
+  await getFilesOfNewLink(platform, id);
+}
+
+const READ_AT_ONCE = 3;
+
+/** Adds one or more links near `dropPoint` as one undo step (§2.3's Add menu "Link…", paste,
+ * drag-and-drop and Quick add all funnel through here). An address that answers with an image
+ * becomes an Image item instead (§2.3's "Image URLs" rule). Unless Offline mode is on, the pages
+ * are then read in the background: each item appears immediately as a plain domain card and
  * sharpens once that finishes, the same "placeholder then sharpen" feel as every other kind. */
+export async function importLinks(
+  platform: Platform,
+  given: URL[],
+  dropPoint: DropPoint,
+  offline: boolean,
+): Promise<void> {
+  if (given.length === 0) return;
+  const urls = given.map(cleanLink);
+  const plan = await planBatchPlacements(platform, dropPoint, urls.length);
+  const online = !offline && platform.net.enabled();
+  const added: string[] = [];
+  const links: { id: string; url: string }[] = [];
+  for (const [i, url] of urls.entries()) {
+    const target = {
+      boardId: plan.primaryBoardId,
+      boardOnly: plan.boardOnly,
+      rect: plan.primaryRects[i],
+      z: plan.primaryZStart + i,
+    };
+    const imageId = online ? await tryImportAsImage(platform, url, target) : null;
+    if (imageId) {
+      added.push(imageId);
+      continue;
+    }
+    const id = await createLinkRow(platform, target, url.toString());
+    added.push(id);
+    links.push({ id, url: url.toString() });
+  }
+  await finishBatch(platform, added);
+
+  // A phone never visits the page: the link stays "pending" and the PC does it.
+  if (platform.kind === 'web') return;
+  if (!online) {
+    for (const { id } of links) await markFetchFailed(platform, id);
+    return;
+  }
+  const read = async (): Promise<void> => {
+    for (let next = links.shift(); next; next = links.shift()) {
+      await enrichLink(platform, next.id, next.url);
+      void getFilesOfNewLink(platform, next.id);
+    }
+  };
+  for (let i = 0; i < READ_AT_ONCE; i++) void read();
+}
+
 export async function importLink(
   platform: Platform,
   rawUrl: string,
@@ -280,33 +346,7 @@ export async function importLink(
     useToastStore.getState().show(en.link.invalidUrl);
     return;
   }
-
-  const plan = await planBatchPlacements(platform, dropPoint, 1);
-  const primary = {
-    boardId: plan.primaryBoardId,
-    rect: plan.primaryRects[0],
-    z: plan.primaryZStart,
-  };
-  const extra = plan.extraBoardId
-    ? { boardId: plan.extraBoardId, rect: plan.extraRects[0], z: plan.extraZStart }
-    : undefined;
-
-  if (!offline && platform.net.enabled()) {
-    const imageId = await tryImportAsImage(platform, url, primary, extra);
-    if (imageId) {
-      await finishBatch(platform, [imageId]);
-      return;
-    }
-  }
-
-  const id = await createLinkRow(platform, primary, url.toString(), extra);
-  await finishBatch(platform, [id]);
-
-  if (offline || !platform.net.enabled()) {
-    await markFetchFailed(platform, id);
-    return;
-  }
-  void enrichLink(platform, id, url.toString());
+  await importLinks(platform, [url], dropPoint, offline);
 }
 
 interface PendingLinkRow extends DbRow {
@@ -325,7 +365,7 @@ export async function resumePendingLinkIngest(platform: Platform): Promise<numbe
   let started = 0;
   for (const row of rows) {
     if (!row.url) continue;
-    void enrichLink(platform, row.id, row.url);
+    void enrichNewLink(platform, row.id, row.url);
     started++;
   }
   return started;

@@ -8,6 +8,9 @@ export default tseslint.config(
   {
     ignores: [
       'dist',
+      'dist-web',
+      '.wrangler',
+      'cloud/tests',
       'src-tauri/target',
       'crates/**/target',
       'node_modules',
@@ -17,7 +20,7 @@ export default tseslint.config(
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommendedTypeChecked],
-    files: ['src/**/*.{ts,tsx}', 'tests/e2e/**/*.{ts,tsx}', '*.config.ts'],
+    files: ['src/**/*.{ts,tsx}', 'tests/e2e/**/*.{ts,tsx}', '*.config.ts', 'cloud/src/**/*.ts'],
     languageOptions: {
       ecmaVersion: 2023,
       globals: globals.browser,

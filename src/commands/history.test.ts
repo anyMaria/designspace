@@ -101,6 +101,26 @@ describe('history store', () => {
     expect(useToastStore.getState().toasts).toHaveLength(1);
   });
 
+  it('undo right after a slow change waits for it, and twice takes back two', async () => {
+    const log: string[] = [];
+    const slow = (label: string): Command => ({
+      label,
+      do: async () => {
+        await new Promise((done) => setTimeout(done, 5));
+        log.push(`do:${label}`);
+      },
+      undo: async () => {
+        await new Promise((done) => setTimeout(done, 5));
+        log.push(`undo:${label}`);
+      },
+    });
+    const { execute, undo } = useHistoryStore.getState();
+    await Promise.all([execute(slow('A')), execute(slow('B')), undo(), undo()]);
+    expect(log).toEqual(['do:A', 'do:B', 'undo:B', 'undo:A']);
+    expect(useHistoryStore.getState().past).toHaveLength(0);
+    expect(useHistoryStore.getState().future.map((c) => c.label)).toEqual(['A', 'B']);
+  });
+
   it('do/undo run over a random sequence and always return to the exact prior state', async () => {
     let counter = 0;
     const values: number[] = [counter];

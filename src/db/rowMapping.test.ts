@@ -77,6 +77,7 @@ describe('rowToItem', () => {
     });
 
     expect(item).toEqual({
+      icon: null,
       id: 'i1',
       kind: 'image',
       title: 'Poster',
@@ -109,6 +110,9 @@ describe('rowToItem', () => {
       thumbV: 0,
       color: null,
       originBoardId: null,
+      partId: null,
+      notebookId: null,
+      pageSort: null,
       durationMs: null,
       posterMs: null,
       pageCount: null,

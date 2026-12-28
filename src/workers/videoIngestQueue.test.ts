@@ -8,6 +8,8 @@ const extractVideoDerivatives =
 vi.mock('@/lib/videoFrame', () => ({
   extractVideoDerivatives: (bytes: ArrayBuffer, mime: string) =>
     extractVideoDerivatives(bytes, mime),
+  lookOfPicture: vi.fn(),
+  POSTER_IS_PICTURE: -1,
 }));
 
 // Imported after the mock above so the module picks it up.

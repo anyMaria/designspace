@@ -1,3 +1,4 @@
+import { isInLibrary } from '@/lib/boardScope';
 import { useMemo } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import type { Platform } from '@/platform/types';
@@ -50,7 +51,8 @@ export function SuggestionsTray({ platform }: { platform: Platform }) {
 
     if (sourceFilter && isFilterActive(sourceFilter)) {
       const index = buildSearchIndex(items.values(), itemTerms, terms);
-      const matches = runSearch(items.values(), itemTerms, index, sourceFilter);
+      const library = [...items.values()].filter(isInLibrary);
+      const matches = runSearch(library, itemTerms, index, sourceFilter);
       for (const id of matches) {
         if (placements.has(id) || dismissed.has(id)) continue;
         out.push(id);

@@ -13,6 +13,7 @@ import type { ColorFamily } from '@/lib/color';
 import type { Facet, ItemKind } from '@/state/types';
 import { useSearchResults } from './useSearchResults';
 import { Panel, SearchField, Chip, IconButton, Button, Tabs } from '@/design/components';
+import { FoundPages } from '@/features/notebook/PageChips';
 import { en } from '@/i18n/en';
 import { useEscape } from '@/app/useEscape';
 
@@ -256,6 +257,8 @@ export function SearchBar({ engine, platform }: { engine: Engine | null; platfor
             )}
           </div>
         )}
+
+        <FoundPages />
 
         {filtersOpen && (
           <div

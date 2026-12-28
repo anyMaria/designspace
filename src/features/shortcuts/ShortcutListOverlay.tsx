@@ -18,6 +18,8 @@ const ROWS: ShortcutRow[] = [
   { action: en.shortcuts.redo, keys: ['Ctrl', 'Shift', 'Z'] },
   { action: en.shortcuts.selectTool, keys: ['V'] },
   { action: en.shortcuts.handTool, keys: ['H'] },
+  { action: en.ink.write, keys: ['W'] },
+  { action: `${en.ink.hide} / ${en.ink.show.toLowerCase()}`, keys: ['Shift', 'W'] },
   { action: en.shortcuts.selectAll, keys: ['Ctrl', 'A'] },
   { action: en.shortcuts.moveToTrash, keys: ['Delete'] },
   { action: en.shortcuts.focusView, keys: ['Enter'] },
@@ -48,6 +50,7 @@ const ROWS: ShortcutRow[] = [
   { action: en.shortcuts.alignBottom, keys: ['Alt', 'S'] },
   { action: en.shortcuts.distributeX, keys: ['Alt', 'Shift', 'H'] },
   { action: en.shortcuts.distributeY, keys: ['Alt', 'Shift', 'V'] },
+  { action: en.quickAdd.title, keys: ['Ctrl', 'Shift', 'Space'] },
   { action: en.shortcuts.settings, keys: ['Ctrl', ','] },
   { action: en.shortcuts.shortcutList, keys: ['?'] },
 ];

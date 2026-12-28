@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Engine } from '@/canvas/Engine';
 import { useTermStore } from '@/state/termStore';
 import { formatSharedTooltip, type Criterion } from '@/lib/connections';
+import { useKeepOnScreen } from '@/design/components';
 import { en } from '@/i18n/en';
 
 const CRITERION_LABEL: Record<Criterion, string> = {
@@ -11,6 +12,7 @@ const CRITERION_LABEL: Record<Criterion, string> = {
   tag: en.connections.criterionTag,
   color: en.connections.criterionColor,
   manual: en.connections.connectedManually,
+  series: en.connections.criterionSeries,
 };
 
 /** §2.10 "Hovering a line shows what the two items share" — a small label that follows the
@@ -21,6 +23,9 @@ export function ConnectionTooltip({ engine }: { engine: Engine | null }) {
   const terms = useTermStore((s) => s.terms);
   const [text, setText] = useState<string | null>(null);
   const [pos, setPos] = useState({ x: 0, y: 0 });
+
+  const label = useRef<HTMLDivElement>(null);
+  useKeepOnScreen(label);
 
   useEffect(() => {
     if (!engine) return;
@@ -47,8 +52,11 @@ export function ConnectionTooltip({ engine }: { engine: Engine | null }) {
 
   return (
     <div
+      ref={label}
       style={{
         position: 'fixed',
+        maxWidth: 'calc(100vw - 2 * var(--space-2))',
+        width: 'max-content',
         left: pos.x + 14,
         top: pos.y + 14,
         zIndex: 6,
@@ -60,7 +68,6 @@ export function ConnectionTooltip({ engine }: { engine: Engine | null }) {
         fontSize: 'var(--text-sm)',
         color: 'var(--text-1)',
         boxShadow: 'var(--shadow-float)',
-        whiteSpace: 'nowrap',
       }}
     >
       {text}

@@ -10,6 +10,7 @@ export interface GraphInit {
   itemTerms: Map<string, Set<string>>;
   terms: Map<string, Term>;
   manualConnections: ManualConnection[];
+  seriesOfPart: Map<string, string>;
   spacing: number;
   /** Reduce motion: run to the end and post once. */
   reduceMotion: boolean;

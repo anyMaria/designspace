@@ -385,10 +385,19 @@ const FIELD_COLUMNS = {
   why: 'why',
   favorite: 'favorite',
   color: 'color',
+  partId: 'part_id',
+  notebookId: 'notebook_id',
+  originBoardId: 'origin_board_id',
+  pageSort: 'page_sort',
+  icon: 'icon',
 } as const;
 
 type ItemFieldKey = keyof typeof FIELD_COLUMNS;
-type ItemFieldValue<K extends ItemFieldKey> = K extends 'favorite' ? boolean : string | null;
+type ItemFieldValue<K extends ItemFieldKey> = K extends 'favorite'
+  ? boolean
+  : K extends 'pageSort'
+    ? number | null
+    : string | null;
 
 export function createSetItemFieldCommand<K extends ItemFieldKey>(
   platform: Platform,
@@ -432,17 +441,27 @@ export function createBulkSetItemFieldCommand<K extends ItemFieldKey>(
 
   async function apply(values: { id: string; value: ItemFieldValue<K> }[]): Promise<void> {
     const statements = [];
+    const before: Item[] = [];
+    const after: Item[] = [];
     for (const v of values) {
       const current = useLibraryStore.getState().items.get(v.id);
       if (!current) continue;
-      useLibraryStore.getState().upsertItem({ ...current, [field]: v.value });
+      before.push(current);
+      after.push({ ...current, [field]: v.value });
       const dbValue = field === 'favorite' ? (v.value ? 1 : 0) : v.value;
       statements.push({
         sql: `UPDATE items SET ${FIELD_COLUMNS[field]} = ? WHERE id = ?`,
         params: [dbValue, v.id],
       });
     }
-    await platform.db.batch(statements);
+    if (statements.length === 0) return;
+    useLibraryStore.getState().upsertItems(after); // at once, so the map is drawn once
+    try {
+      await platform.db.batch(statements);
+    } catch (err) {
+      useLibraryStore.getState().upsertItems(before);
+      throw err;
+    }
   }
 
   return {

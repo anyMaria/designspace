@@ -12,19 +12,7 @@ export function ImportProgressCard() {
   if (!active) return null;
 
   return (
-    <Panel
-      style={{
-        position: 'absolute',
-        bottom: 'var(--space-4)',
-        right: 'var(--space-4)',
-        zIndex: 3,
-        width: 260,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--space-3)',
-        padding: 'var(--space-4)',
-      }}
-    >
+    <Panel className="ds-progress-card">
       <span style={{ minWidth: '16ch', textAlign: 'center' }}>
         {en.importProgress.adding(done, total)}
       </span>

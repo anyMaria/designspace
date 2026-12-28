@@ -1,5 +1,6 @@
 import { generateText } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
+import { pageExtensions } from './tiptap/pageNodes';
 import { HashtagDecorations } from './tiptap/hashtagDecorations';
 
 /** The one extension set every note uses — TipTap's editor (`NoteEditor`), the plain-text
@@ -20,7 +21,8 @@ export function emptyNoteBody(): Record<string, unknown> {
 export function noteBodyToPlainText(body: unknown): string {
   if (!body || typeof body !== 'object') return '';
   try {
-    return generateText(body, noteExtensions).trim();
+    // A page can hold more than a note, and everything a note can.
+    return generateText(body, pageExtensions).trim();
   } catch {
     return '';
   }

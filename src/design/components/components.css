@@ -82,6 +82,7 @@
   box-shadow: var(--shadow-inset);
 }
 .ds-icon-button[aria-pressed='true'],
+.ds-icon-button[aria-pressed='true']:hover:not(:disabled), /* a finger leaves it hovered */
 .ds-icon-button--active {
   background: var(--accent);
   color: var(--on-accent);
@@ -314,6 +315,8 @@
 }
 
 .ds-tooltip {
+  position: fixed;
+  max-width: calc(100vw - 2 * var(--space-2));
   background: var(--surface-3);
   color: var(--text-1);
   font-size: var(--text-xs);
@@ -321,8 +324,8 @@
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-float);
   pointer-events: none;
-  white-space: nowrap;
-  z-index: 30;
+  width: max-content;
+  z-index: 110; /* over everything */
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -685,4 +688,110 @@
 }
 .ds-inline-description .ProseMirror {
   min-height: 1.5em;
+}
+
+/* A plain text field or select. */
+.ds-field {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--text-sm);
+  resize: none;
+}
+.ds-field::placeholder {
+  color: var(--text-3);
+}
+
+/* What is going on in the background, bottom-right. */
+.ds-progress-cards {
+  position: absolute;
+  bottom: var(--space-4);
+  right: var(--space-4);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+/* Next to the side panel and over the tool bar, so neither is covered. */
+.ds-progress-cards[data-beside] {
+  right: calc(320px + 2 * var(--space-4));
+  bottom: 88px;
+}
+.ds-progress-card {
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.ds-jd,
+.ds-jd form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.ds-jd form {
+  width: min(100%, 320px);
+}
+.ds-jd p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+.ds-jd p[role='alert'] {
+  color: var(--danger);
+}
+.ds-jd__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  white-space: nowrap;
+}
+
+/* Around a tile that is only a link to a video or post so far. */
+.ds-still-link {
+  position: absolute;
+  inset: 0;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+.ds-still-link > span {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  max-width: calc(100% - 30px);
+  padding: 1px 5px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-tile-page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  overflow: hidden;
+  border-left: 5px solid var(--accent);
+  background: var(--surface-2);
+  font-size: 11px;
+  line-height: 1.3;
+}
+.ds-tile-page > span {
+  color: var(--text-2);
 }

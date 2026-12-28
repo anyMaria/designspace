@@ -12,7 +12,9 @@ import { useEscape } from '@/app/useEscape';
 import { ListTile } from '@/features/list/ListTile';
 import { formatRelative } from '@/lib/relativeDate';
 import { useToastStore } from '@/state/toastStore';
+import { withPageItems } from '@/lib/pages';
 import { deleteForever, listTrashedItems } from './trashActions';
+import { getSync } from '@/sync/appSync';
 import { en } from '@/i18n/en';
 
 const TILE_PX = 148;
@@ -66,7 +68,7 @@ function TrashContent({ platform }: { platform: Platform }) {
 
   async function restore(ids: string[]): Promise<void> {
     const boardId = useBoardStore.getState().currentBoardId;
-    for (const id of ids) {
+    for (const id of withPageItems(ids, items ?? [])) {
       await useHistoryStore.getState().execute(createRestoreItemCommand(platform, id, boardId));
     }
     setSelected(new Set());
@@ -75,10 +77,13 @@ function TrashContent({ platform }: { platform: Platform }) {
 
   async function removeForever(ids: string[]): Promise<void> {
     await deleteForever(platform, ids);
+    getSync(platform)?.tidyFilesSoon();
     setSelected(new Set());
     await refresh();
   }
 
+  /** Only the PC deletes for good: it has the originals, and a Recycle Bin. */
+  const canDelete = platform.kind !== 'web';
   const all = items ?? [];
   const chosen = [...selected].filter((id) => all.some((i) => i.id === id));
   const allSelected = all.length > 0 && chosen.length === all.length;
@@ -105,7 +110,7 @@ function TrashContent({ platform }: { platform: Platform }) {
           {en.trash.counts(all.length, trashedBoards.length)}
         </span>
         <span style={{ flex: 1 }} />
-        {all.length > 0 && (
+        {canDelete && all.length > 0 && (
           <Button
             variant="ghost"
             style={{ color: 'var(--danger)' }}
@@ -125,7 +130,7 @@ function TrashContent({ platform }: { platform: Platform }) {
       </div>
 
       <p style={{ color: 'var(--text-3)', fontSize: 'var(--text-sm)', maxWidth: 640 }}>
-        {en.trash.help}
+        {canDelete ? en.trash.help : en.trash.helpAway}
       </p>
 
       {items !== null && all.length === 0 && trashedBoards.length === 0 && (
@@ -156,16 +161,18 @@ function TrashContent({ platform }: { platform: Platform }) {
             >
               {en.trash.restore}
             </Button>
-            <Button
-              variant="secondary"
-              disabled={chosen.length === 0}
-              onClick={() => {
-                if (window.confirm(en.trash.emptyNowConfirm(chosen.length)))
-                  void removeForever(chosen);
-              }}
-            >
-              {en.trash.deleteForever}
-            </Button>
+            {canDelete && (
+              <Button
+                variant="secondary"
+                disabled={chosen.length === 0}
+                onClick={() => {
+                  if (window.confirm(en.trash.emptyNowConfirm(chosen.length)))
+                    void removeForever(chosen);
+                }}
+              >
+                {en.trash.deleteForever}
+              </Button>
+            )}
             <span style={{ flex: 1 }} />
             <Button variant="ghost" onClick={() => setNewestFirst((v) => !v)}>
               {newestFirst ? en.trash.newestFirst : en.trash.oldestFirst}
@@ -187,9 +194,14 @@ function TrashContent({ platform }: { platform: Platform }) {
                 selected={selected.has(item.id)}
                 onToggle={() => toggle(item.id)}
                 onRestore={() => void restore([item.id])}
-                onDelete={() => {
-                  if (window.confirm(en.trash.deleteForeverConfirm)) void removeForever([item.id]);
-                }}
+                onDelete={
+                  canDelete
+                    ? () => {
+                        if (window.confirm(en.trash.deleteForeverConfirm))
+                          void removeForever([item.id]);
+                      }
+                    : undefined
+                }
               />
             ))}
           </div>
@@ -261,7 +273,7 @@ function TrashTile({
   selected: boolean;
   onToggle: () => void;
   onRestore: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
 }) {
   const [hover, setHover] = useState(false);
   return (
@@ -307,14 +319,16 @@ function TrashTile({
               onRestore();
             }}
           />
-          <IconButton
-            icon={<Trash2 size={16} strokeWidth={1.75} />}
-            label={en.trash.deleteForever}
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete();
-            }}
-          />
+          {onDelete && (
+            <IconButton
+              icon={<Trash2 size={16} strokeWidth={1.75} />}
+              label={en.trash.deleteForever}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete();
+              }}
+            />
+          )}
         </div>
       )}
       <div

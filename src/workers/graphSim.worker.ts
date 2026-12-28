@@ -8,7 +8,7 @@ import type { GraphSimRequest, GraphSimResponse } from './graphSim.protocol';
 declare const self: DedicatedWorkerGlobalScope;
 
 // Criteria drawn as stars: "manual" is drawn as direct lines.
-const HUB_CRITERIA: Criterion[] = ['type', 'vibe', 'movement', 'tag', 'color'];
+const HUB_CRITERIA: Criterion[] = ['type', 'vibe', 'movement', 'tag', 'color', 'series'];
 const FRAME_MS = 16;
 
 let sim: GraphSimulation | null = null;
@@ -62,6 +62,7 @@ self.onmessage = (event: MessageEvent<GraphSimRequest>) => {
           init.itemTerms,
           init.terms,
           init.manualConnections,
+          init.seriesOfPart,
         );
         const titles = new Map(init.items.map((i) => [i.id, i.title]));
         const layout = computeConstellationLayout(

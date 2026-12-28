@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@/design/global.css';
+import { ErrorBoundary } from '@/app/ErrorBoundary';
 import { App } from './App';
 import { installPageZoomGuard } from './pageZoomGuard';
 
@@ -11,6 +12,8 @@ installPageZoomGuard(); // before anything renders: only the map zooms, never th
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );

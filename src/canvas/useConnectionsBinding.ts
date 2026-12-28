@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine, ShowAllHub } from './Engine';
+import { useSeriesOfParts } from '@/features/series/useSeries';
+import { pageConnections } from '@/lib/pages';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useTermStore } from '@/state/termStore';
 import { useManualConnectionsStore } from '@/state/manualConnectionsStore';
@@ -31,6 +33,7 @@ export function useConnectionsBinding(engine: Engine | null): void {
   const itemTerms = useTermStore((s) => s.itemTerms);
   const terms = useTermStore((s) => s.terms);
   const connections = useManualConnectionsStore((s) => s.connections);
+  const seriesOfPart = useSeriesOfParts();
   const activeCriteria = useConnectionsUiStore((s) => s.activeCriteria);
   const minStrength = useConnectionsUiStore((s) => s.minStrength);
   const mode = useConnectionsUiStore((s) => s.mode);
@@ -52,8 +55,15 @@ export function useConnectionsBinding(engine: Engine | null): void {
   }, [engine]);
 
   const index = useMemo(
-    () => buildConnectionIndex(items.values(), itemTerms, terms, connections.values()),
-    [items, itemTerms, terms, connections],
+    () =>
+      buildConnectionIndex(
+        items.values(),
+        itemTerms,
+        terms,
+        [...connections.values(), ...pageConnections(items.values())],
+        seriesOfPart,
+      ),
+    [items, itemTerms, terms, connections, seriesOfPart],
   );
 
   useEffect(() => {
@@ -108,12 +118,17 @@ export function useConnectionsBinding(engine: Engine | null): void {
     }
     if (selection.size > 1) {
       const ids = [...selection];
+      // One series on the map is one card: show what it connects to, like any single card.
+      const oneCard = new Set(ids.map((id) => engine.shown(id))).size === 1;
       const idSet = new Set(ids);
       const sources = ids.map((fromId) => {
         const others = new Set(idSet);
         others.delete(fromId);
         const candidates = scoreCandidates(fromId, activeCriteria, index, minStrength);
-        return { fromId, candidates: restrictToSelection(candidates, others) };
+        return {
+          fromId,
+          candidates: oneCard ? candidates : restrictToSelection(candidates, others),
+        };
       });
       engine.setConnections(sources);
       return;

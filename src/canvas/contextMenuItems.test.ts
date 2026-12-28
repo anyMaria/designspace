@@ -80,11 +80,25 @@ describe('contextMenuItemIds', () => {
       'note-color-ink',
       'bring-to-front',
       'send-to-back',
+      'note-to-notebook',
       'move-to-trash',
     ]);
     expect(contextMenuItemIds([note('a'), note('b')], ctx)).not.toContain('edit-note');
     expect(one).not.toContain('create-board');
     expect(one).not.toContain('connect-to');
+  });
+
+  it('a page can be opened, and put back in its notebook', () => {
+    const page = (id: string) => item({ id, kind: 'note', filePath: null, notebookId: 'n' });
+    expect(contextMenuItemIds([page('a')], ctx)).toEqual([
+      'open-page',
+      'back-to-notebook',
+      'bring-to-front',
+      'send-to-back',
+      'move-to-trash',
+    ]);
+    const note = item({ id: 'b', kind: 'note', filePath: null });
+    expect(contextMenuItemIds([page('a'), note], ctx)).not.toContain('note-to-notebook');
   });
 
   it('create board, trash and stacking always; remove-from-board only on a board', () => {
@@ -172,5 +186,24 @@ describe('description entries', () => {
     expect(two).toContain('align-left');
     expect(two).toContain('align-distribute-x');
     expect(two).toContain('align-same-width');
+  });
+
+  it('offers to move things between a board and the library', () => {
+    const here = item({ originBoardId: 'b1' });
+    const shared = item({ id: 'b', originBoardId: null });
+    const ids = (items: Item[], boardId: string | null): string[] =>
+      contextMenuItemIds(items, { onBoard: boardId !== null, boardId });
+    expect(ids([here], 'b1')).toContain('add-to-library');
+    expect(ids([here], 'b1')).not.toContain('keep-on-board-only');
+    expect(ids([shared], 'b1')).toContain('keep-on-board-only');
+    expect(ids([shared], 'b1')).not.toContain('add-to-library');
+    expect(ids([shared], null)).not.toContain('keep-on-board-only');
+  });
+
+  it('has no "remove from board" for what belongs to that board only', () => {
+    const here = item({ originBoardId: 'b1' });
+    const ids = contextMenuItemIds([here], { onBoard: true, boardId: 'b1' });
+    expect(ids).not.toContain('remove-from-board');
+    expect(ids).toContain('move-to-trash');
   });
 });

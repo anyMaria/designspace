@@ -1,22 +1,29 @@
 mod app_info;
+mod background;
 mod backups;
 mod db;
 mod dialogs;
+mod downloads;
 mod error;
 mod export;
 mod library;
 mod machine_settings;
 mod media;
 mod media_protocol;
+mod myjd;
 mod net;
+mod quick_window;
 mod state;
+mod sync;
 
 use state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            background::show_window(app)
+        }))
         .plugin(tauri_plugin_log::Builder::default().build())
         .plugin(
             tauri_plugin_window_state::Builder::default()
@@ -31,6 +38,11 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(AppState::default())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(background::KeepRunning::default())
+        .manage(quick_window::QuickWindow::default())
+        .manage(myjd::JdSession::default())
+        .on_window_event(background::on_window_event)
         .invoke_handler(tauri::generate_handler![
             library::library_create,
             library::library_open,
@@ -66,6 +78,30 @@ pub fn run() {
             machine_settings::machine_settings_write,
             net::net_link_meta,
             net::net_download_image,
+            media::cache_read,
+            sync::media_size,
+            sync::media_read_range,
+            sync::sync_status,
+            sync::sync_connect,
+            sync::sync_disconnect,
+            sync::sync_request,
+            sync::sync_pick_up,
+            background::set_keep_running,
+            downloads::net_download_file,
+            downloads::jd_account,
+            downloads::jd_sign_in,
+            downloads::jd_refresh,
+            downloads::jd_sign_out,
+            downloads::jd_add,
+            downloads::jd_statuses,
+            downloads::jd_adopt,
+            downloads::jd_start,
+            downloads::jd_collect,
+            downloads::jd_forget,
+            quick_window::set_quick_window,
+            quick_window::quick_window_next_corner,
+            quick_window::shortcut::set_quick_shortcut,
+            quick_window::clipboard_count,
         ]);
 
     let builder = media_protocol::register(builder);
