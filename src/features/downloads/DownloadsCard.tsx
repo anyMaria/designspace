@@ -6,7 +6,7 @@ import { useDownloadStore } from '@/state/downloadStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useUiStore } from '@/state/uiStore';
 import { en } from '@/i18n/en';
-import { cancelDownload, getAllFiles, getFiles, reasonFor } from './getFiles';
+import { cancelDownload, getAllFiles, getFiles, keepAsLinks, reasonFor } from './getFiles';
 import './downloads.css';
 
 const t = en.downloads;
@@ -75,7 +75,7 @@ export function DownloadsCard({ platform }: { platform: Platform }) {
             <li key={id} className="ds-downloads__row">
               <div className="ds-downloads__text">
                 <span className="ds-downloads__title">{nameOf(id)}</span>
-                <span className="ds-downloads__why">{reasonFor(problem)}</span>
+                <span className="ds-downloads__why">{reasonFor(problem, items.get(id)?.url)}</span>
               </div>
               <IconButton
                 icon={<RotateCw size={14} />}
@@ -113,6 +113,14 @@ export function DownloadsCard({ platform }: { platform: Platform }) {
         )}
         {more.length > 0 && (
           <Button onClick={() => getAllFiles(platform, more)}>{t.tryThese(more.length)}</Button>
+        )}
+        {problems.length + more.length > 0 && (
+          <Button
+            variant="ghost"
+            onClick={() => void keepAsLinks(platform, [...problems.map(([id]) => id), ...more])}
+          >
+            {t.keep(problems.length + more.length)}
+          </Button>
         )}
         {running.length > 1 && (
           <Button

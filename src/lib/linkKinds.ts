@@ -63,8 +63,22 @@ export function isVideoPage(url: URL): boolean {
   return isPost(url) || matches(VIDEO_PAGES, url);
 }
 
+export function isYouTube(url: URL): boolean {
+  return /(^|\.)youtube\.com$|^youtu\.be$/.test(url.hostname);
+}
+
 export function hasOneVideo(url: URL): boolean {
   return matches(ONE_VIDEO, url);
+}
+
+/** Which new links are converted without being asked: all that look like a video or post, all but
+ * the pages of long videos (YouTube, Vimeo), which are often there to be watched later, or none. */
+export type ConvertLinks = 'all' | 'posts' | 'ask';
+
+export function convertsByItself(url: URL, which: ConvertLinks): boolean {
+  if (which === 'ask') return false;
+  if (leadsToFile(url) || isPost(url)) return true;
+  return isVideoPage(url) && (which === 'all' || !hasOneVideo(url));
 }
 
 /** Pictures smaller than this on both sides are a site's icons and buttons, never a post. */

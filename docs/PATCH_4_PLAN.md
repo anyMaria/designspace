@@ -207,3 +207,14 @@ Asked for on 2026-12-26, after trying v0.27 on the PC and the iPad.
 6. Right-click a page on the map and choose Put back in the notebook.
 7. Share a YouTube link from the phone. With Designspace and JDownloader open on the PC, it becomes the video. If it stays a link,
    the reason is in its details.
+
+## 7. Which links are converted (v0.30.0)
+
+- [x] **Convert** or **Keep as a link** for each link: in Details, the right-click menu, Quick add, the card at the bottom right and
+      on the phone, also for several at once.
+- [x] A setting for which new links are converted by themselves.
+
+**Owner checks**
+1. Paste a YouTube link. The app asks. Choose **Keep as a link**: the dashed line goes away, also after a restart.
+2. Paste an Instagram link. It becomes a video by itself.
+3. Settings → Content & network → **Convert new links by themselves**: choose another answer and paste a link again.

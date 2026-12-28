@@ -18,7 +18,14 @@ import {
 import { detectMediaKind } from '@/lib/fileKinds';
 import { formatBytes } from '@/lib/formatBytes';
 import { isTypingTarget } from '@/lib/isTypingTarget';
-import { hasOneVideo, isPost, isVideoPage, leadsToFile } from '@/lib/linkKinds';
+import {
+  convertsByItself,
+  hasOneVideo,
+  isPost,
+  isVideoPage,
+  isYouTube,
+  leadsToFile,
+} from '@/lib/linkKinds';
 import { logger } from '@/lib/logger';
 import { parseHttpUrl } from '@/lib/urlDetect';
 import { useBoardStore } from '@/state/boardStore';
@@ -282,10 +289,16 @@ const REASONS: Record<string, string> = {
   too_large: en.downloads.tooLarge,
 };
 
+/** YouTube refuses programs now and then ("Sign in to confirm you're not a bot"). JDownloader only
+ * writes that in its own log, and here it looks as if there were nothing to get. */
+const REFUSED = new Set(['nothing', 'offline', 'stalled']);
+
 /** In plain words, with what JDownloader itself said. */
-export function reasonFor({ code, note }: DownloadProblem): string {
+export function reasonFor({ code, note }: DownloadProblem, address?: string | null): string {
   if (code === 'large') return en.downloads.large(note ?? '');
-  const why = REASONS[code];
+  const url = address ? parseHttpUrl(address) : null;
+  const why =
+    url && REFUSED.has(code) && isYouTube(url) ? en.downloads.youtubeRefused : REASONS[code];
   if (!why) return note ? en.downloads.because(note) : en.downloads.unknown;
   return note ? `${why} ${en.downloads.said(note)}` : why;
 }
@@ -364,7 +377,9 @@ export async function getFiles(
     const files = await worthHaving(platform, url, found);
     await untilDoneTyping(id);
     const current = useLibraryStore.getState().items.get(id);
-    if (!isWanted(id) || !current || current.deletedAt) {
+    // On another device the owner may have chosen meanwhile that it stays a link.
+    const kept = current?.linkMeta?.files === 'kept';
+    if (!isWanted(id) || !current || current.deletedAt || kept) {
       const unused = files.filter((f) => !f.duplicateOf).map((f) => f.relPath);
       if (unused.length > 0) await platform.media.purge(unused);
       throw new DownloadError('cancelled');
@@ -377,7 +392,7 @@ export async function getFiles(
     }
   } catch (err) {
     const problem = problemOf(err);
-    if (problem.code === 'cancelled') await mark(platform, id);
+    if (problem.code === 'cancelled') await mark(platform, id, { files: 'kept' });
     else {
       await mark(platform, id, { files: 'failed', filesProblem: problem });
       logger.warn(`Getting the files of a link failed (${problem.code})`, err);
@@ -402,23 +417,49 @@ export function getAllFiles(platform: Platform, ids: string[]): void {
   for (const id of ids) void getFiles(platform, id);
 }
 
-/** On a phone: the PC then leaves it a link. */
+/** The owner wants these to stay links: they are no longer marked as unfinished, offered or tried.
+ * They can still be converted later. */
+export async function keepAsLinks(platform: Platform, ids: string[]): Promise<void> {
+  const { items } = useLibraryStore.getState();
+  const before = ids.map((id): [string, FilesMeta] => {
+    const { files, filesProblem, filesAnySize } = items.get(id)?.linkMeta ?? {};
+    return [id, files ? { files, filesProblem, filesAnySize } : {}];
+  });
+  await useHistoryStore.getState().execute({
+    label: en.downloads.keep(ids.length),
+    do: async () => {
+      for (const id of ids) await mark(platform, id, { files: 'kept' });
+      useDownloadStore.getState().settle(ids);
+    },
+    undo: async () => {
+      for (const [id, files] of before) await mark(platform, id, files);
+    },
+  });
+}
+
+/** Whoever stops it wants the link. On a phone the PC then leaves it alone. */
 export function cancelDownload(platform: Platform, id: string): void {
-  if (platform.kind === 'web') void mark(platform, id);
+  if (platform.kind === 'web') void mark(platform, id, { files: 'kept' });
   else useDownloadStore.getState().remove(id);
 }
 
-/** For a link that was just added: what looks like a video or a post is fetched by itself, and the
- * others are offered. */
+/** For a link that was just added: what the owner chose in Settings is fetched by itself, and for the
+ * others the app asks. */
 export async function getFilesOfNewLink(platform: Platform, id: string): Promise<void> {
   const item = useLibraryStore.getState().items.get(id);
   const url = item?.url ? parseHttpUrl(item.url) : null;
   if (!item || !url || item.deletedAt) return;
   const way = wayToFiles(platform, item);
-  const asked = item.linkMeta?.files === 'wanted'; // on a phone
-  if (way === 'direct' || (way === 'page' && (asked || isVideoPage(url))))
+  if (item.linkMeta?.files === 'kept') return; // on a phone, like the next one
+  const asked = item.linkMeta?.files === 'wanted';
+  const byItself = convertsByItself(url, useSettingsStore.getState().convertLinks);
+  if ((way === 'direct' || way === 'page') && (asked || byItself))
     return getFiles(platform, id, { byItself: !asked });
-  if (way === 'page') return useDownloadStore.getState().offer([id]);
+  // Any other page keeps its button in Details: asking about every article would only be in the way.
+  if (way === 'direct' || way === 'page') {
+    if (way === 'direct' || isVideoPage(url)) useDownloadStore.getState().offer([id]);
+    return;
+  }
   const { jdHintShown, openSettingsAt } = useUiStore.getState();
   if (way !== 'set-up' || !isPost(url) || jdHintShown) return;
   useUiStore.setState({ jdHintShown: true });
@@ -495,6 +536,7 @@ export function stillLinks(platform: Platform, items: Iterable<Item>): string[] 
         isVideoPage(url) &&
         !downloads.has(item.id) &&
         item.linkMeta?.files !== 'wanted' &&
+        item.linkMeta?.files !== 'kept' &&
         wayToFiles(platform, item) === 'page'
       );
     })

@@ -38,6 +38,7 @@ export type ContextMenuItemId =
   | 'video-thumbnail'
   | 'link-get-file'
   | 'link-get-files'
+  | 'link-keep'
   | 'add-to-series'
   | 'add-to-page'
   | 'description-add'
@@ -85,6 +86,8 @@ export function contextMenuItemIds(
     canFetchLinks?: boolean;
     /** The clicked links can become their file (one link to a file), or their video or pictures. */
     filesFrom?: 'direct' | 'page' | null;
+    /** Some of them look unfinished, and can be told to stay links. */
+    canStayLinks?: boolean;
   },
 ): ContextMenuItemId[] {
   const ids: ContextMenuItemId[] = [];
@@ -123,6 +126,7 @@ export function contextMenuItemIds(
   if (items.length === 1 && items[0]?.kind === 'video' && items[0].status === 'ok')
     ids.push('video-thumbnail');
   if (ctx.filesFrom) ids.push(ctx.filesFrom === 'direct' ? 'link-get-file' : 'link-get-files');
+  if (ctx.canStayLinks) ids.push('link-keep');
   // One link: give it a picture of your own, or look for one again (Patch 3 · B3).
   if (items.length === 1 && items[0]?.kind === 'link') {
     ids.push('link-change-picture');

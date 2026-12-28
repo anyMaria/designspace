@@ -317,3 +317,28 @@ test('a link sent to the address of the Shortcut arrives by itself', async ({ br
     await expect(pc.getByText('example.com').first()).toBeAttached({ timeout: 2000 });
   });
 });
+
+test('a video link that is kept as a link on the phone is one on the PC', async ({ browser }) => {
+  const pc = await startPc(browser);
+  const phone = await startPhone(browser, await connectPc(pc));
+  await phone.getByRole('button', { name: 'Add', exact: true }).tap();
+  await phone.locator('.ds-m-sheet').getByRole('button', { name: 'Link' }).tap();
+  await phone.getByLabel('Paste a link').fill('https://www.youtube.com/watch?v=abcdefg');
+  await phone.keyboard.press('Enter');
+  const tile = phone.locator('.ds-m-tile').first();
+  await expect(tile.getByText('Still a link')).toBeVisible();
+  await tile.tap();
+  await expect(phone.getByRole('button', { name: 'Convert to video or pictures' })).toBeVisible();
+  await phone.getByRole('button', { name: 'Keep as a link' }).tap();
+  await expect(phone.getByText('Stays a link')).toBeVisible();
+  await phone.screenshot({ path: 'test-results/phone-keep-link.png' });
+  await phone.getByRole('button', { name: 'Back' }).tap();
+  await expect(tile.getByText('Still a link')).toHaveCount(0);
+
+  await phone.getByRole('button', { name: 'Settings' }).tap();
+  await syncUntil(phone, pc, () => expect(pc.getByText('Inbox 1')).toBeAttached({ timeout: 1000 }));
+  await pc.keyboard.press('Escape');
+  await pc.getByRole('tab', { name: 'List' }).click();
+  await expect(pc.locator('button.ds-list-tile')).toHaveCount(1);
+  await expect(pc.getByText('Still a link')).toHaveCount(0);
+});

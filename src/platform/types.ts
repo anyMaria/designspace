@@ -43,8 +43,9 @@ export interface LinkMeta {
   fetcherV?: number;
   /** … and that no picture could be found or downloaded for it. */
   noPicture?: boolean;
-  /** Its video or pictures: being downloaded (so a restart carries on), or that didn't work. */
-  files?: 'wanted' | 'failed';
+  /** Its video or pictures: being downloaded (so a restart carries on), that didn't work, or that
+   * the owner wants it to stay a link. */
+  files?: 'wanted' | 'failed' | 'kept';
   /** Why it didn't work, and what JDownloader said. */
   filesProblem?: { code: string; note?: string };
   /** The owner wants it however large it is. */

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { SeriesTemplate } from './types';
 import { DEFAULT_PREVIEW_TEXT } from '@/lib/fontPreview';
+import type { ConvertLinks } from '@/lib/linkKinds';
 
 /** Library settings that live in `meta.settings` (JSON) — §7's "Library settings (vocabulary
  * order, default criteria, Offline mode) live in meta.settings". Only Offline mode is wired up
@@ -26,6 +27,8 @@ interface SettingsState {
   /** On the Library map a series is one card, with its other parts behind it. Each device has its
    * own, because syncing it would take a migration. */
   stackSeries: boolean;
+  /** Which new links are converted by themselves. Only the computer with JDownloader uses it. */
+  convertLinks: ConvertLinks;
 }
 
 export const useSettingsStore = create<SettingsState>(() => ({
@@ -38,4 +41,5 @@ export const useSettingsStore = create<SettingsState>(() => ({
   inkColors: [],
   sharedWithClaude: [],
   stackSeries: false,
+  convertLinks: 'posts',
 }));

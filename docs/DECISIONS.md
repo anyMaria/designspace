@@ -3390,3 +3390,17 @@ The design is in `docs/SYNC_PLAN.md`. Choices that are not obvious from it:
 - **Leaving a field in Details without changing it is no step.** It used to be one, so Ctrl+Z seemed to do nothing, and it emptied
   redo. With items of several artists selected, leaving the empty Artist field also erased all their artists.
 - **The steps are still forgotten when the app closes or opens another library.** When there are none, Ctrl+Z says so.
+
+## The owner chooses which links are converted (v0.30.0)
+
+- **Asked for on 2026-12-28:** some links, such as YouTube videos, are only there to be watched later.
+- **`link_meta.files = 'kept'`** means that a link stays one: no mark, no offer, no try, also after a restart and on every device.
+  It is one undo step, and the link can still be converted later. Stopping a download means the same.
+- **Which new links are converted by themselves is a setting** (`convertLinks`, Settings → Content & network): only posts (at
+  first), posts and videos, or none. About the others the app asks in the card at the bottom right. It isn't synced, because
+  only the PC converts.
+- **A page that isn't known for videos is no longer asked about.** Its button is in Details.
+- **JDownloader stays.** FFmpeg can't get a video from a page; it joins and converts files. `yt-dlp` can, but would need FFmpeg and a
+  JavaScript runtime for YouTube, both kept up to date, and YouTube can refuse it in the same way. JDownloader got a
+  YouTube video on the owner's PC on 2026-12-26, and on 2026-12-28 YouTube answered "Sign in to confirm you're not a bot".
+- **For YouTube the link says that this may be the reason.** JDownloader writes the refusal only in its log.

@@ -2,6 +2,7 @@ import type { DbRow, Platform } from '@/platform/types';
 import type { SeriesTemplate } from './types';
 import { useSettingsStore } from './settingsStore';
 import { DEFAULT_PREVIEW_TEXT } from '@/lib/fontPreview';
+import type { ConvertLinks } from '@/lib/linkKinds';
 
 /** The shape stored under `meta.settings` — kept loose (all fields optional) so a future
  * milestone can add a key without a migration. */
@@ -15,6 +16,7 @@ interface LibrarySettingsJson {
   inkColors?: string[];
   sharedWithClaude?: string[];
   stackSeries?: boolean;
+  convertLinks?: ConvertLinks;
 }
 
 async function readSettingsJson(platform: Platform): Promise<LibrarySettingsJson> {
@@ -41,6 +43,7 @@ export async function loadSettings(platform: Platform): Promise<void> {
     inkColors: cleanLikedColors(parsed.inkColors ?? []).slice(0, MAX_INK_COLORS),
     sharedWithClaude: parsed.sharedWithClaude ?? [],
     stackSeries: parsed.stackSeries ?? false,
+    convertLinks: parsed.convertLinks ?? 'posts',
   });
 }
 
@@ -175,4 +178,17 @@ export async function setStackSeries(platform: Platform, stackSeries: boolean): 
     [JSON.stringify(settings)],
   );
   useSettingsStore.setState({ stackSeries });
+}
+
+/** Settings → Content & network → "Convert new links". */
+export async function setConvertLinks(
+  platform: Platform,
+  convertLinks: ConvertLinks,
+): Promise<void> {
+  const settings = { ...(await readSettingsJson(platform)), convertLinks };
+  await platform.db.execute(
+    "INSERT INTO meta (key, value) VALUES ('settings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    [JSON.stringify(settings)],
+  );
+  useSettingsStore.setState({ convertLinks });
 }

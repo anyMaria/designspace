@@ -25,6 +25,8 @@ interface DownloadState {
   remove: (id: string) => void;
   fail: (id: string, problem: DownloadProblem) => void;
   offer: (ids: string[]) => void;
+  /** The owner decided about these: nothing more to say about them. */
+  settle: (ids: string[]) => void;
   /** Puts away what failed and what was offered. */
   putAway: () => void;
 }
@@ -45,5 +47,10 @@ export const useDownloadStore = create<DownloadState>((set) => ({
   remove: (id) => set((s) => ({ downloads: without(s.downloads, id) })),
   fail: (id, problem) => set((s) => ({ failed: new Map(s.failed).set(id, problem) })),
   offer: (ids) => set((s) => ({ offered: [...new Set([...s.offered, ...ids])] })),
+  settle: (ids) =>
+    set((s) => ({
+      failed: new Map([...s.failed].filter(([id]) => !ids.includes(id))),
+      offered: s.offered.filter((id) => !ids.includes(id)),
+    })),
   putAway: () => set({ failed: new Map(), offered: [] }),
 }));

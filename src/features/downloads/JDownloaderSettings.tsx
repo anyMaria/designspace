@@ -3,7 +3,10 @@ import type { JdAccount, JDownloaderBackend, Platform } from '@/platform/types';
 import { Button } from '@/design/components';
 import { logger } from '@/lib/logger';
 import { useDownloadStore } from '@/state/downloadStore';
+import type { ConvertLinks } from '@/lib/linkKinds';
 import { useLibraryStore } from '@/state/libraryStore';
+import { setConvertLinks } from '@/state/loadSettings';
+import { useSettingsStore } from '@/state/settingsStore';
 import { useUiStore } from '@/state/uiStore';
 import { en } from '@/i18n/en';
 import { getAllFiles, stillLinks } from './getFiles';
@@ -25,6 +28,7 @@ export function JDownloaderSettings({
   jd: JDownloaderBackend;
 }) {
   const items = useLibraryStore((s) => s.items);
+  const convertLinks = useSettingsStore((s) => s.convertLinks);
   useDownloadStore((s) => s.downloads); // counts again when one starts or ends
   const [account, setAccount] = useState<JdAccount | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +105,21 @@ export function JDownloaderSettings({
               </Button>
             </div>
           )}
+          <label className="ds-jd__row">
+            {text.byItself}
+            <select
+              className="ds-field"
+              value={convertLinks}
+              onChange={(e) => void setConvertLinks(platform, e.target.value as ConvertLinks)}
+            >
+              {(['posts', 'all', 'ask'] as const).map((which) => (
+                <option key={which} value={which}>
+                  {text.byItselfOptions[which]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p>{text.byItselfHint}</p>
           <p>{text.needs}</p>
           <p>{text.clipboardTip}</p>
           <div className="ds-jd__row">

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DownloadedFile, JDownloaderBackend, JdStatus } from '@/platform/types';
 import { useHistoryStore } from '@/commands/history';
+import { linkState } from '@/lib/stillLink';
 import { useDownloadStore } from '@/state/downloadStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useSettingsStore } from '@/state/settingsStore';
@@ -13,8 +14,16 @@ vi.mock('@/workers/ingestQueue', () => ({ ...queue, CURRENT_DERIVED_V: 1 }));
 vi.mock('@/workers/videoIngestQueue', () => ({ getVideoIngestQueue: queue.getIngestQueue }));
 vi.mock('@/workers/pdfIngestQueue', () => ({ getPdfIngestQueue: queue.getIngestQueue }));
 vi.mock('@/workers/fontIngestQueue', () => ({ getFontIngestQueue: queue.getIngestQueue }));
-const { filesFromPage, getFiles, getFilesOfNewLink, offerOldLinks, statusNextRound } =
-  await import('./getFiles');
+const {
+  filesFromPage,
+  getFiles,
+  getFilesOfNewLink,
+  keepAsLinks,
+  offerOldLinks,
+  reasonFor,
+  statusNextRound,
+  stillLinks,
+} = await import('./getFiles');
 
 const file = (name: string, more: Partial<DownloadedFile> = {}): DownloadedFile => ({
   name,
@@ -77,7 +86,7 @@ beforeEach(async () => {
   useHistoryStore.setState({ past: [], future: [] });
   useDownloadStore.setState({ downloads: new Map(), failed: new Map(), offered: [] });
   useToastStore.setState({ toasts: [] });
-  useSettingsStore.setState({ offlineMode: false });
+  useSettingsStore.setState({ offlineMode: false, convertLinks: 'posts' });
   useUiStore.setState({ jdownloader: true, jdHintShown: false, jdOldOffered: false });
 });
 
@@ -261,13 +270,46 @@ describe('a link that becomes its files', () => {
     expect(useDownloadStore.getState().downloads.size).toBe(0);
   });
 
-  it('tries video pages by itself, and offers the others', async () => {
-    addLink('lib', 'https://example.com/article');
+  it.each([
+    ['posts', POST, 'converts'],
+    ['posts', 'https://www.pinterest.com/pin/123/', 'converts'],
+    ['posts', 'https://www.youtube.com/watch?v=a', 'asks'],
+    ['all', 'https://www.youtube.com/watch?v=a', 'converts'],
+    ['ask', POST, 'asks'],
+    ['all', 'https://example.com/article', 'does nothing'],
+  ] as const)('with "%s", for %s it %s', async (convertLinks, url, what) => {
+    vi.useFakeTimers();
+    addLink('lib', url);
+    useSettingsStore.setState({ convertLinks });
     const jd = jdownloader(['empty']);
     db.platform.net = { linkMeta: vi.fn(), enabled: () => true, jd: jd as never };
+    const done = getFilesOfNewLink(db.platform, 'link');
+    await vi.runAllTimersAsync();
+    await done;
+    vi.useRealTimers();
+    expect(jd.add).toHaveBeenCalledTimes(what === 'converts' ? 1 : 0);
+    expect(useDownloadStore.getState().offered).toEqual(what === 'asks' ? ['link'] : []);
+  });
+
+  it('stays a link when the owner says so, until they change their mind', async () => {
+    addLink('lib');
+    const jd = jdownloader(['empty']);
+    db.platform.net = { linkMeta: vi.fn(), enabled: () => true, jd: jd as never };
+    const item = () => useLibraryStore.getState().items.get('link')!;
+    useDownloadStore.getState().offer(['link']);
+    expect(linkState(item())).toBe('link');
+    await keepAsLinks(db.platform, ['link']);
+    expect(linkState(item())).toBeNull();
+    expect(useDownloadStore.getState().offered).toEqual([]);
+    expect(stillLinks(db.platform, [item()])).toEqual([]);
     await getFilesOfNewLink(db.platform, 'link');
     expect(jd.statuses).not.toHaveBeenCalled();
-    expect(useDownloadStore.getState().offered).toEqual(['link']);
+    expect(JSON.parse(String(alive()[0].link_meta))).toMatchObject({
+      files: 'kept',
+      description: 'Step one\nStep two',
+    });
+    await useHistoryStore.getState().undo();
+    expect(linkState(item())).toBe('link');
   });
 
   it('offers older video links once', () => {
@@ -293,4 +335,11 @@ describe('a link that becomes its files', () => {
     await getFilesOfNewLink(db.platform, 'link');
     expect(jd.statuses).not.toHaveBeenCalled();
   });
+});
+
+it('explains that YouTube may have refused, and only for YouTube', () => {
+  const nothing = { code: 'nothing' };
+  expect(reasonFor(nothing, 'https://youtu.be/a')).toContain('not a bot');
+  expect(reasonFor(nothing, POST)).not.toContain('bot');
+  expect(reasonFor({ code: 'jd_offline' }, 'https://youtu.be/a')).not.toContain('bot');
 });

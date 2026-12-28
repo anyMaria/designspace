@@ -1111,8 +1111,17 @@ export const en = {
     close: 'Close',
     didNotWork: (n: number) => `${n === 1 ? '1 link' : `${n} links`} stayed a link`,
     couldTry: (n: number) =>
-      n === 1 ? '1 more link could have a video' : `${n} more links could have a video`,
-    tryThese: (n: number) => (n === 1 ? 'Try it' : 'Try them'),
+      n === 1
+        ? 'Convert this link to a video or pictures?'
+        : `Convert ${n} links to videos or pictures?`,
+    tryThese: (n: number) => (n === 1 ? 'Convert' : `Convert ${n}`),
+    keep: (n: number) => (n === 1 ? 'Keep as a link' : `Keep ${n} as links`),
+    kept: 'Stays a link',
+    byItself: 'Convert new links by themselves',
+    byItselfOptions: { posts: 'Only posts', all: 'Posts and videos', ask: 'None, ask me' },
+    byItselfHint:
+      'Posts are Instagram, TikTok, Pinterest, X and the like. Videos are YouTube, Vimeo and other ' +
+      "pages with one video. What isn't converted by itself, the app asks about.",
     getFile: 'Download the file',
     isLink: 'Still a link',
     converting: 'Converting…',
@@ -1121,6 +1130,9 @@ export const en = {
       n === 1 ? `The file from ${host} is here` : `${n} files from ${host} are here`,
     nothing: 'JDownloader found nothing to download there.',
     offline: 'The post is gone, private, or only for people who are signed in.',
+    youtubeRefused:
+      "JDownloader got nothing from YouTube. YouTube sometimes asks to sign in, to confirm you're not " +
+      'a bot. Trying again later often helps.',
     stalled: 'JDownloader has been stuck on this one for ten minutes.',
     large: (size: string) => `It is large (${size}), so the app asks first.`,
     unknown: "It didn't work this time.",

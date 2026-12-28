@@ -41,6 +41,7 @@ import { useListStore } from '@/state/listStore';
 import { sortItems } from '@/features/list/listGrouping';
 import { en } from '@/i18n/en';
 import { logger } from '@/lib/logger';
+import { linkState } from '@/lib/stillLink';
 import type { ContextMenuState } from './useContextMenu';
 import {
   createAddToFontCollectionCommand,
@@ -53,7 +54,7 @@ import type { Item } from '@/state/types';
 import { useEscape } from '@/app/useEscape';
 import { usePlaygroundUiStore } from '@/state/playgroundUiStore';
 import { useThumbnailStore } from '@/state/thumbnailStore';
-import { getAllFiles, wayToFiles } from '@/features/downloads/getFiles';
+import { getAllFiles, keepAsLinks, wayToFiles } from '@/features/downloads/getFiles';
 import { canFetchLinks, chooseLinkPicture, tryLinkAgain } from '@/features/import/linkPicture';
 
 /** Right-click menu for a canvas item — §2.4. "Create board from selection" (M4-2) and, while
@@ -388,6 +389,7 @@ export function ContextMenu({
     .map((id) => useLibraryStore.getState().items.get(id))
     .filter((i): i is Item => !!i);
   const withFiles = selectedItems.filter((i) => wayToFiles(platform, i));
+  const openLinks = withFiles.filter((i) => linkState(i) === 'link').map((i) => i.id);
 
   const collectionName =
     selectedItems.find((i) => !!i.fontCollection)?.title ?? en.fontCollection.defaultName;
@@ -453,6 +455,14 @@ export function ContextMenu({
       id: 'link-get-files',
       label: en.downloads.getMany(withFiles.length),
       onSelect: getLinkFiles,
+    },
+    'link-keep': {
+      id: 'link-keep',
+      label: en.downloads.keep(openLinks.length),
+      onSelect: () => {
+        onClose();
+        void keepAsLinks(platform, openLinks);
+      },
     },
     'video-thumbnail': {
       id: 'video-thumbnail',
@@ -621,6 +631,7 @@ export function ContextMenu({
                   : withFiles.length === 1 && wayToFiles(platform, withFiles[0]) === 'direct'
                     ? 'direct'
                     : 'page',
+              canStayLinks: openLinks.length > 0,
             }).map((id) => entries[id])}
           />
         </Popover>
