@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Maximize2 } from 'lucide-react';
+import { areSeriesStacked } from '@/features/series/seriesOnMap';
+import { useConnectionsUiStore } from '@/state/connectionsUiStore';
+import { usePlaygroundStore } from '@/state/playgroundStore';
+import { useSettingsStore } from '@/state/settingsStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useManualConnectionsStore } from '@/state/manualConnectionsStore';
 import { useOverviewStore } from '@/features/overview/overviewStore';
@@ -23,6 +27,12 @@ export function Minimap({ engine }: { engine: Engine | null }) {
   const items = useLibraryStore((s) => s.items);
   const manual = useManualConnectionsStore((s) => s.connections);
   const camera = useCameraState(engine);
+  // Whether a series is one stack changes what is on the map, without a change to the items.
+  const parts = usePlaygroundStore((s) => s.series_parts);
+  useSettingsStore((s) => s.stackSeries);
+  useConnectionsUiStore((s) => s.activeCriteria);
+  useConnectionsUiStore((s) => s.mode);
+  const stacked = areSeriesStacked();
   const [hoverLines, setHoverLines] = useState<{ fromId: string; toId: string; color: number }[]>(
     [],
   );
@@ -114,7 +124,7 @@ export function Minimap({ engine }: { engine: Engine | null }) {
       drawMinimap(ctx, t, scene, `#${colors.accent.toString(16).padStart(6, '0')}`);
     });
     return () => cancelAnimationFrame(frame);
-  }, [engine, camera, placements, items, manual, hoverLines]);
+  }, [engine, camera, placements, items, manual, hoverLines, parts, stacked]);
 
   function navigate(e: React.PointerEvent<HTMLDivElement>): void {
     const rect = e.currentTarget.getBoundingClientRect();

@@ -55,7 +55,5 @@ test('adding everything to a series leaves it on the map, and Ctrl+Z takes it ba
     .click();
   await page.getByRole('switch', { name: 'Stack a series on the Library map' }).click();
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(500);
-  const stacked = await covered(page);
-  expect(stacked).toBeLessThan(before);
+  await expect.poll(() => covered(page)).toBeLessThan(before);
 });
